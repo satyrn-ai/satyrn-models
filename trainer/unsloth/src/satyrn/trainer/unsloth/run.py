@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import json
 import logging
 import os
@@ -77,6 +78,12 @@ def read_rows(paths: str | list[str]) -> list[dict]:
         with Path(path).open() as fh:
             rows += [json.loads(line) for line in fh if line.strip()]
     return rows
+
+
+def shutdown() -> None:
+    """Collect garbage and release cached GPU memory."""
+    gc.collect()
+    torch.cuda.empty_cache()
 
 
 def get_output_dir() -> Path:
