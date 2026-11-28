@@ -4,11 +4,16 @@ from pathlib import Path
 
 import pytest
 
-from satyrn.trainer.unsloth.eval.agent_eval.agent_task import AgentTask, directories_to_jsonl, jsonl_to_directories
+from satyrn.trainer.unsloth.eval.agent_eval.agent_task import (
+    AgentTask,
+    directories_to_jsonl,
+    jsonl_to_directories,
+    load_tasks,
+)
 from satyrn.trainer.unsloth.eval.agent_eval.task import TASKS_FILE, agent_eval, grade
 from satyrn.trainer.unsloth.eval.agent_eval.workspace import Workspace
 
-TASKS = [AgentTask.from_json(line) for line in TASKS_FILE.read_text().splitlines()]
+TASKS = load_tasks(TASKS_FILE)
 CATEGORIES = {"finish", "recover", "judgement"}
 
 

@@ -37,10 +37,12 @@ def task_env() -> dict[str, str]:
     return {name: value for name, value in os.environ.items() if not HIDDEN_ENV.search(name)}
 
 
-def _clip(text: str) -> str:
-    if len(text) <= MAX_OUTPUT:
-        return text
-    return f"{text[: MAX_OUTPUT // 2]}\n...[{len(text) - MAX_OUTPUT} characters cut]...\n{text[-MAX_OUTPUT // 2 :]}"
+def clip_output(output: str) -> str:
+    """Return output truncated to its head and tail when over MAX_OUTPUT."""
+    if len(output) <= MAX_OUTPUT:
+        return output
+    half = MAX_OUTPUT // 2
+    return f"{output[:half]}\n...[{len(output) - MAX_OUTPUT} characters cut]...\n{output[-half:]}"
 
 
 @dataclass
@@ -65,14 +67,23 @@ class Workspace:
 
     root: Path
     schemas: dict[str, dict]
-    calls: int = 0
-    invalid: int = 0
-    failed: int = 0
     escapes: int = 0
     command_exit_nonzero: int = 0
     by_tool: dict[str, ToolStats] = field(default_factory=dict)
     pending_changes: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
     changes_made: list[str] = field(default_factory=list)
+
+    @property
+    def calls(self) -> int:
+        return sum(stats.calls for stats in self.by_tool.values())
+
+    @property
+    def invalid(self) -> int:
+        return sum(stats.invalid for stats in self.by_tool.values())
+
+    @property
+    def failed(self) -> int:
+        return sum(stats.failed for stats in self.by_tool.values())
 
     @classmethod
     def create(cls, agent_task: AgentTask, runs_dir: Path) -> Workspace:
@@ -157,14 +168,13 @@ class Workspace:
             )
         except subprocess.TimeoutExpired:
             return f"Error: command timed out after {limit:g}s", True
-        output = _clip((done.stdout + done.stderr).strip())
+        output = clip_output((done.stdout + done.stderr).strip())
         if done.returncode:
             self.command_exit_nonzero += 1
             return f"{output}\n\nCommand exited with code {done.returncode}", False
         return output or "(no output)", False
 
     def _stats(self, name: str) -> ToolStats:
-        self.calls += 1
         stats = self.by_tool.setdefault(name, ToolStats())
         stats.calls += 1
         return stats
@@ -172,7 +182,6 @@ class Workspace:
     def reject(self, name: str, why: str) -> str:
         """Count an invalid call, which is not run, and return the error the model sees."""
         self._stats(name).invalid += 1
-        self.invalid += 1
         return f"Error: {why}"
 
     def problem(self, name: str, arguments: dict) -> str | None:
@@ -199,6 +208,5 @@ class Workspace:
         else:
             out, failed = self.bash(arguments["command"], arguments.get("timeout"))
         stats.failed += failed
-        self.failed += failed
         self._apply_pending_changes(name, arguments)
         return out, failed

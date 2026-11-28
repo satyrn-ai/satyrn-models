@@ -9,7 +9,7 @@ from inspect_ai.model import ModelOutput, get_model
 
 from satyrn.trainer.unsloth.eval.agent_eval.agent_task import AgentTask, directories_to_jsonl
 from satyrn.trainer.unsloth.eval.agent_eval.task import agent_eval, grade, system_prompt
-from satyrn.trainer.unsloth.eval.agent_eval.workspace import Workspace
+from satyrn.trainer.unsloth.eval.agent_eval.workspace import MAX_OUTPUT, Workspace, clip_output
 
 SOLVED = "def double(n):\n    return n * 2\n"
 
@@ -490,3 +490,14 @@ def test_commands_never_see_secrets_or_host_uv_settings(tmp_path: Path, monkeypa
     assert not set(hidden) & set(seen)
     assert not {"hf-secret", "mlflow-secret", "api-secret"} & set(seen.values())
     assert seen["UV_CACHE_DIR"] == "/kept/cache"
+
+
+def test_clip_output_truncates_middle_over_max_output() -> None:
+    """Outputs over MAX_OUTPUT keep head and tail with a cut-character count."""
+    exact = "x" * MAX_OUTPUT
+    assert clip_output(exact) == exact
+
+    head = "A" * (MAX_OUTPUT // 2)
+    tail = "Z" * (MAX_OUTPUT // 2)
+    clipped = clip_output(head + "M" * 500 + tail)
+    assert clipped == f"{head}\n...[500 characters cut]...\n{tail}"

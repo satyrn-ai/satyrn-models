@@ -34,7 +34,7 @@ from inspect_ai.scorer import Score, Scorer, Target, grouped, mean, scorer
 from inspect_ai.solver import Generate, Solver, TaskState, solver
 from inspect_ai.tool import ToolDef, ToolParams
 
-from satyrn.trainer.unsloth.eval.agent_eval.agent_task import AgentTask
+from satyrn.trainer.unsloth.eval.agent_eval.agent_task import AgentTask, load_tasks
 from satyrn.trainer.unsloth.eval.agent_eval.workspace import Workspace, task_env
 
 TASKS_FILE = Path(__file__).resolve().parents[8] / "datasets" / "eval" / "agent_tasks.jsonl"
@@ -60,23 +60,11 @@ def grade(workspace: Workspace, agent_task: AgentTask) -> set[str]:
         if overlay := agent_task.manifest.get("grader_overlay"):
             agent_task.write_files(tree, overlay)
         files = sorted({test_id.split("::")[0] for test_id in agent_task.expected})
-        if (tree / "pyproject.toml").is_file():
-            command = ["uv", "run", "--with", "pytest", "python", "-m", "pytest", "-rA", "-p", "no:cacheprovider"]
-        else:
-            # never the running interpreter: pytest is a dev extra and may not be installed where the eval runs
-            command = [
-                "uv",
-                "run",
-                "--no-project",
-                "--with",
-                "pytest",
-                "python",
-                "-m",
-                "pytest",
-                "-rA",
-                "-p",
-                "no:cacheprovider",
-            ]
+        project_args = [] if (tree / "pyproject.toml").is_file() else ["--no-project"]
+        # never the running interpreter: pytest is a dev extra and may not be installed where the eval runs
+        command = [
+            "uv", "run", *project_args, "--with", "pytest", "python", "-m", "pytest", "-rA", "-p", "no:cacheprovider",
+        ]
         env = task_env() | {"PYTHONPATH": str(tree)}
         for key, value in agent_task.oracle_env.items():
             env[key] = (
@@ -119,23 +107,21 @@ def turn_signature(tool_calls: list) -> tuple:
 @solver
 def agent_loop(tasks_file: str, max_turns: int, loop_repeats: int = LOOP_REPEATS) -> Solver:
     """Let the model call tools until it answers without one, repeats itself, or reaches max_turns turns."""
-    lines = Path(tasks_file).read_text().splitlines()
-    tasks = {task.name: task for task in map(AgentTask.from_json, lines)}
+    tasks = {task.name: task for task in load_tasks(Path(tasks_file))}
 
     async def solve(state: TaskState, generate: Generate) -> TaskState:
         agent_task = tasks[state.sample_id]
         ws = Workspace.create(agent_task, Path(tempfile.gettempdir()))
         state.messages.insert(0, ChatMessageSystem(content=system_prompt(agent_task.system_prompt, ws.root)))
         tools, model = agent_tools(agent_task.tools), get_model()
-        ending, text_calls, turns = TURN_CAP, 0, 0
+        ending, turns = TURN_CAP, 0
         last_signature, repeats = None, 0
         for turns in range(1, max_turns + 1):  # noqa: B007 - the last turn number is the turn count
             output = await model.generate(state.messages, tools)
             message = output.message
             state.messages.append(message)
             if not message.tool_calls:
-                text_calls += bool(TEXT_TOOL_CALL.search(message.text or ""))
-                ending = TEXT_TOOL_CALL_END if text_calls else STOPPED
+                ending = TEXT_TOOL_CALL_END if TEXT_TOOL_CALL.search(message.text or "") else STOPPED
                 break
             signature = turn_signature(message.tool_calls)
             repeats = repeats + 1 if signature == last_signature else 1
@@ -149,13 +135,14 @@ def agent_loop(tasks_file: str, max_turns: int, loop_repeats: int = LOOP_REPEATS
                 else:
                     result, _err = ws.call(call.function, call.arguments)
                 state.messages.append(ChatMessageTool(content=result, tool_call_id=call.id, function=call.function))
+        text_call = int(ending == TEXT_TOOL_CALL_END)
         state.metadata["agent"] = {
             "workspace": str(ws.root),
             "turns": turns,
             "ending": ending,
             "self_stop": ending == STOPPED,
-            "calls": ws.calls + text_calls,  # a tool call written as text is an attempted call
-            "invalid_tool_calls": ws.invalid + text_calls,
+            "calls": ws.calls + text_call,  # a tool call written as text is an attempted call
+            "invalid_tool_calls": ws.invalid + text_call,
             "failed_calls": ws.failed,
             "command_exit_nonzero": ws.command_exit_nonzero,
             "workspace_escapes": ws.escapes,
@@ -241,8 +228,7 @@ def agent_eval(
     """Build the agent-behaviour eval over every task in tasks_file, or only the named `tasks`."""
     tasks_file = tasks_file or str(TASKS_FILE)
     samples = []
-    for line in Path(tasks_file).read_text().splitlines():
-        agent_task = AgentTask.from_json(line)
+    for agent_task in load_tasks(Path(tasks_file)):
         if tasks is None or agent_task.name in tasks:
             metadata = {"expected": agent_task.expected, "category": agent_task.category}
             samples.append(Sample(id=agent_task.name, input=agent_task.contract, metadata=metadata))

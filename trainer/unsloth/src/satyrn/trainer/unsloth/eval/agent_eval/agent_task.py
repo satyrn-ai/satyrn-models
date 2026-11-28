@@ -109,7 +109,12 @@ def directories_to_jsonl(tasks_dir: Path, jsonl_path: Path) -> None:
     jsonl_path.write_text("".join(task.to_json() + "\n" for task in tasks))
 
 
+def load_tasks(jsonl_path: Path) -> list[AgentTask]:
+    """Read every task from a JSONL file."""
+    return [AgentTask.from_json(line) for line in jsonl_path.read_text().splitlines()]
+
+
 def jsonl_to_directories(jsonl_path: Path, destination: Path) -> None:
     """Write each task in jsonl_path as a folder under destination."""
-    for line in jsonl_path.read_text().splitlines():
-        AgentTask.from_json(line).to_directory(destination)
+    for task in load_tasks(jsonl_path):
+        task.to_directory(destination)

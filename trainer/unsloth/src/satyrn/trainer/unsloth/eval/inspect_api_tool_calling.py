@@ -23,8 +23,8 @@ from typing import TYPE_CHECKING
 
 from inspect_ai.model import ContentText
 
-from satyrn.trainer.unsloth.eval.agent_eval.tool_calls import parse_tool_calls
 from satyrn.trainer.unsloth.eval.inspect_api import InMemoryHuggingFaceAPI
+from satyrn.trainer.unsloth.eval.tool_calls import parse_tool_calls
 
 if TYPE_CHECKING:
     from inspect_ai.model import ChatMessage, GenerateConfig, ModelOutput
