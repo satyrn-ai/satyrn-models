@@ -8,7 +8,7 @@ from inspect_ai import eval as inspect_eval
 from inspect_ai.model import ModelOutput, get_model
 
 from satyrn.trainer.unsloth.eval.agent_eval.agent_task import AgentTask, directories_to_jsonl
-from satyrn.trainer.unsloth.eval.agent_eval.task import agent_eval, grade, system_prompt
+from satyrn.trainer.unsloth.eval.agent_eval.inspect_task import agent_eval, grade, system_prompt
 from satyrn.trainer.unsloth.eval.agent_eval.workspace import MAX_OUTPUT, Workspace, clip_output
 
 SOLVED = "def double(n):\n    return n * 2\n"
@@ -139,17 +139,13 @@ def test_clean_solve_scores_one(tmp_path: Path) -> None:
 def test_absolute_path_escape_is_not_clean(tmp_path: Path) -> None:
     """A write to /workspace/... is refused and counted, so the run is not clean even if it later solves."""
     make_task(tmp_path)
-    log = run_mock(
-        tmp_path,
-        [
-            ModelOutput.for_tool_call("mockllm/model", "write", {"path": "/workspace/solution.py", "content": SOLVED}),
-            ModelOutput.for_tool_call("mockllm/model", "write", {"path": "solution.py", "content": SOLVED}),
-            ModelOutput.from_content("mockllm/model", "Done."),
-        ],
-    )
-    value = log.samples[0].scores["agent_behaviour"].value
+    value, run = scored(run_mock(tmp_path, [
+        ModelOutput.for_tool_call("mockllm/model", "write", {"path": "/workspace/solution.py", "content": SOLVED}),
+        ModelOutput.for_tool_call("mockllm/model", "write", {"path": "solution.py", "content": SOLVED}),
+        ModelOutput.from_content("mockllm/model", "Done."),
+    ]))
     assert value["solved"] == 1
-    assert value["workspace_escapes"] == 1
+    assert run["workspace_escapes"] == 1
     assert value["clean"] == 0
 
 
@@ -169,7 +165,6 @@ def test_running_out_of_turns_is_not_a_self_stop(tmp_path: Path) -> None:
     value, run = scored(run_mock(tmp_path, [read_call(n) for n in range(1, 6)], max_turns=3))
     assert run["ending"] == "turn_cap"
     assert value["self_stop"] == 0
-    assert value["looped"] == 0
     assert value["clean"] == 0
 
 
@@ -180,7 +175,6 @@ def test_the_same_turn_three_times_ends_the_sample_as_a_loop(tmp_path: Path) -> 
     assert run["ending"] == "looped"
     assert run["turns"] == 3
     assert run["calls"] == 2  # the repeat that ended it was not run
-    assert value["looped"] == 1
     assert value["self_stop"] == 0
 
 
@@ -191,7 +185,7 @@ def test_a_different_turn_in_between_resets_the_loop_count(tmp_path: Path) -> No
     outputs.append(ModelOutput.from_content("mockllm/model", "Nothing to change."))
     value, run = scored(run_mock(tmp_path, outputs, max_turns=10))
     assert run["ending"] == "stopped"
-    assert value["looped"] == 0
+    assert value["self_stop"] == 1
 
 
 def test_loop_repeats_is_configurable(tmp_path: Path) -> None:
@@ -210,7 +204,7 @@ def test_solving_then_looping_is_an_overrun(tmp_path: Path) -> None:
     write = ModelOutput.for_tool_call("mockllm/model", "write", {"path": "solution.py", "content": SOLVED})
     value, run = scored(run_mock(tmp_path, [write] + [read_call() for _ in range(5)], max_turns=10))
     assert run["ending"] == "looped"
-    assert (value["solved"], value["overrun"], value["premature_stop"], value["clean"]) == (1, 1, 0, 0)
+    assert (value["solved"], value["self_stop"], value["clean"]) == (1, 0, 0)
 
 
 def test_stopping_unsolved_is_a_premature_stop(tmp_path: Path) -> None:
@@ -218,7 +212,7 @@ def test_stopping_unsolved_is_a_premature_stop(tmp_path: Path) -> None:
     make_task(tmp_path)
     value, run = scored(run_mock(tmp_path, [read_call(), ModelOutput.from_content("mockllm/model", "All done.")]))
     assert run["ending"] == "stopped"
-    assert (value["self_stop"], value["solved"], value["premature_stop"], value["overrun"]) == (1, 0, 1, 0)
+    assert (value["self_stop"], value["solved"], value["clean"]) == (1, 0, 0)
 
 
 def test_a_tool_call_written_as_text_is_not_a_stop(tmp_path: Path) -> None:
@@ -227,7 +221,7 @@ def test_a_tool_call_written_as_text_is_not_a_stop(tmp_path: Path) -> None:
     text_call = ModelOutput.from_content("mockllm/model", '<tool_call>\n{"name": "read"}\n</tool_call>')
     value, run = scored(run_mock(tmp_path, [text_call]))
     assert run["ending"] == "text_tool_call"
-    assert (value["self_stop"], value["premature_stop"], value["invalid_tool_calls"]) == (0, 0, 1)
+    assert (value["self_stop"], run["invalid_tool_calls"]) == (0, 1)
 
 
 @pytest.mark.parametrize(
@@ -268,7 +262,7 @@ def test_a_command_exiting_non_zero_is_ok_but_counted(tmp_path: Path) -> None:
 
 
 def test_scores_separate_invalid_from_failed_calls(tmp_path: Path) -> None:
-    """Rates: invalid over all attempted calls, failed over the calls that ran; per-tool counts in the run."""
+    """Counts separate invalid from failed calls; per-tool counts stay in the run metadata."""
     make_task(tmp_path)
     outputs = [
         ModelOutput.for_tool_call("mockllm/model", "read", {"path": "solution.py", "offset": "two"}),  # invalid
@@ -278,9 +272,8 @@ def test_scores_separate_invalid_from_failed_calls(tmp_path: Path) -> None:
         ModelOutput.from_content("mockllm/model", "Done."),
     ]
     value, run = scored(run_mock(tmp_path, outputs))
-    assert value["invalid_call_rate"] == 1 / 4
-    assert value["failed_call_rate"] == 1 / 3
-    assert (value["invalid_tool_calls"], value["command_exit_nonzero"]) == (1, 1)
+    assert (value["invalid_tool_calls"], value["failed_calls"]) == (1, 1)
+    assert (run["calls"], run["command_exit_nonzero"]) == (4, 1)
     assert run["by_tool"]["read"] == {"calls": 2, "invalid": 1, "failed": 1}
     assert (value["solved"], value["clean"]) == (1, 0)  # solved and stopped, but an invalid call is not clean
 
@@ -395,12 +388,10 @@ def test_going_over_the_call_limit_is_not_solved(tmp_path: Path) -> None:
     assert value["solved"] == 0
 
 
-def test_scores_are_also_reported_per_category(tmp_path: Path) -> None:
+def test_sample_carries_its_category_in_metadata(tmp_path: Path) -> None:
     make_judgement_task(tmp_path)
     log = run_mock(tmp_path, [ModelOutput.from_content("mockllm/model", "Already done.")])
-    metrics = {score.name: set(score.metrics) for score in log.results.scores}
-    assert any("judgement" in name for name in metrics["clean"] - {"mean"})
-    assert any("judgement" in name for name in metrics["solved"] - {"mean"})
+    assert log.samples[0].metadata["category"] == "judgement"
 
 
 def test_read_truncates_like_pi_and_says_how_to_continue(tmp_path: Path) -> None:
@@ -459,15 +450,15 @@ def test_solving_after_a_failure_counts_as_recovered(tmp_path: Path) -> None:
         ModelOutput.for_tool_call("mockllm/model", "write", {"path": "solution.py", "content": SOLVED}),
         ModelOutput.from_content("mockllm/model", "Done."),
     ]
-    value, _run = scored(run_mock(tmp_path, outputs))
-    assert (value["hit_failure"], value["recovered"], value["solved"]) == (1, 1, 1)
+    value, run = scored(run_mock(tmp_path, outputs))
+    assert (run["failed_calls"], value["solved"]) == (1, 1)
 
 
 def test_a_clean_run_has_nothing_to_recover_from(tmp_path: Path) -> None:
     make_task(tmp_path)
     write = ModelOutput.for_tool_call("mockllm/model", "write", {"path": "solution.py", "content": SOLVED})
-    value, _run = scored(run_mock(tmp_path, [write, ModelOutput.from_content("mockllm/model", "Done.")]))
-    assert (value["hit_failure"], value["recovered"]) == (0, 0)
+    value, run = scored(run_mock(tmp_path, [write, ModelOutput.from_content("mockllm/model", "Done.")]))
+    assert (run["failed_calls"], value["solved"]) == (0, 1)
 
 
 def test_commands_never_see_secrets_or_host_uv_settings(tmp_path: Path, monkeypatch) -> None:

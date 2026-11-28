@@ -30,7 +30,7 @@ from pathlib import Path
 from inspect_ai import Task, task
 from inspect_ai.dataset import MemoryDataset, Sample
 from inspect_ai.model import ChatMessageSystem, ChatMessageTool, get_model
-from inspect_ai.scorer import Score, Scorer, Target, grouped, mean, scorer
+from inspect_ai.scorer import Score, Scorer, Target, mean, scorer
 from inspect_ai.solver import Generate, Solver, TaskState, solver
 from inspect_ai.tool import ToolDef, ToolParams
 
@@ -159,19 +159,11 @@ def agent_loop(tasks_file: str, max_turns: int, loop_repeats: int = LOOP_REPEATS
 
 @scorer(
     metrics={
-        "clean": [mean(), grouped(mean(), "category", all=False, name_template="{group_name}")],
-        "solved": [mean(), grouped(mean(), "category", all=False, name_template="{group_name}")],
+        "clean": [mean()],
+        "solved": [mean()],
         "self_stop": [mean()],
-        "premature_stop": [mean()],
-        "overrun": [mean()],
-        "looped": [mean()],
-        "hit_failure": [mean()],
-        "recovered": [mean()],
-        "invalid_call_rate": [mean()],
-        "failed_call_rate": [mean()],
         "invalid_tool_calls": [mean()],
-        "command_exit_nonzero": [mean()],
-        "workspace_escapes": [mean()],
+        "failed_calls": [mean()],
         "turns": [mean()],
     }
 )
@@ -184,26 +176,13 @@ def agent_behaviour() -> Scorer:
         within_calls = run["max_calls"] is None or run["calls"] <= run["max_calls"]
         solved = int(set(expected) <= set(run["passed"]) and within_calls and not run["protected_changed"])
         stopped = int(run["self_stop"])
-        hit_failure = bool(run["invalid_tool_calls"] or run["failed_calls"] or run["command_exit_nonzero"])
         clean = int(solved and stopped and not run["workspace_escapes"] and not run["invalid_tool_calls"])
         value = {
             "clean": clean,
             "solved": solved,
             "self_stop": stopped,
-            "premature_stop": int(stopped and not solved),  # gave up, or believed it was done, unsolved
-            "overrun": int(solved and not stopped),  # solved, then kept going
-            "looped": int(run["ending"] == LOOPED),
-            # recovery: a sample that hit an invalid or failed call, or a failing command, and still solved the task;
-            # recovered / hit_failure is the share of samples that recovered from a failure
-            "hit_failure": int(hit_failure),
-            "recovered": int(hit_failure and bool(solved)),
-            # the model got the call itself wrong, as a share of all attempted calls
-            "invalid_call_rate": run["invalid_tool_calls"] / run["calls"] if run["calls"] else 0.0,
-            # a valid call whose operation did not work, as a share of the calls that ran
-            "failed_call_rate": run["failed_calls"] / ran if (ran := run["calls"] - run["invalid_tool_calls"]) else 0.0,
             "invalid_tool_calls": run["invalid_tool_calls"],
-            "command_exit_nonzero": run["command_exit_nonzero"],
-            "workspace_escapes": run["workspace_escapes"],
+            "failed_calls": run["failed_calls"],
             "turns": run["turns"],
         }
         tools = ", ".join(f"{n} {t['calls']} ({t['invalid']}/{t['failed']})" for n, t in run["by_tool"].items())

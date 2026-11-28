@@ -10,7 +10,7 @@ from satyrn.trainer.unsloth.eval.agent_eval.agent_task import (
     jsonl_to_directories,
     load_tasks,
 )
-from satyrn.trainer.unsloth.eval.agent_eval.task import TASKS_FILE, agent_eval, grade
+from satyrn.trainer.unsloth.eval.agent_eval.inspect_task import TASKS_FILE, agent_eval, grade
 from satyrn.trainer.unsloth.eval.agent_eval.workspace import Workspace
 
 TASKS = load_tasks(TASKS_FILE)
