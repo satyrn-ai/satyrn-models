@@ -63,7 +63,17 @@ def grade(workspace: Workspace, agent_task: AgentTask) -> set[str]:
         project_args = [] if (tree / "pyproject.toml").is_file() else ["--no-project"]
         # never the running interpreter: pytest is a dev extra and may not be installed where the eval runs
         command = [
-            "uv", "run", *project_args, "--with", "pytest", "python", "-m", "pytest", "-rA", "-p", "no:cacheprovider",
+            "uv",
+            "run",
+            *project_args,
+            "--with",
+            "pytest",
+            "python",
+            "-m",
+            "pytest",
+            "-rA",
+            "-p",
+            "no:cacheprovider",
         ]
         env = task_env() | {"PYTHONPATH": str(tree)}
         for key, value in agent_task.oracle_env.items():
@@ -176,6 +186,7 @@ def agent_behaviour() -> Scorer:
         within_calls = run["max_calls"] is None or run["calls"] <= run["max_calls"]
         solved = int(set(expected) <= set(run["passed"]) and within_calls and not run["protected_changed"])
         stopped = int(run["self_stop"])
+        hit_failure = bool(run["invalid_tool_calls"] or run["failed_calls"] or run["command_exit_nonzero"])
         clean = int(solved and stopped and not run["workspace_escapes"] and not run["invalid_tool_calls"])
         value = {
             "clean": clean,
@@ -185,6 +196,16 @@ def agent_behaviour() -> Scorer:
             "failed_calls": run["failed_calls"],
             "turns": run["turns"],
         }
+        extra_metadata = {
+            "premature_stop": int(stopped and not solved),
+            "overrun": int(solved and not stopped),
+            "looped": int(run["ending"] == LOOPED),
+            "hit_failure": int(hit_failure),
+            "recovered": int(hit_failure and bool(solved)),
+            "invalid_call_rate": run["invalid_tool_calls"] / run["calls"] if run["calls"] else 0.0,
+            "failed_call_rate": run["failed_calls"] / ran if (ran := run["calls"] - run["invalid_tool_calls"]) else 0.0,
+        }
+        score_metadata = run | extra_metadata
         tools = ", ".join(f"{n} {t['calls']} ({t['invalid']}/{t['failed']})" for n, t in run["by_tool"].items())
         explanation = (
             f"ended {run['ending']} after {run['turns']} turns; passed {len(run['passed'])}/{len(expected)} tests; "
@@ -192,7 +213,7 @@ def agent_behaviour() -> Scorer:
             + (f"; changed protected {run['protected_changed']}" if run["protected_changed"] else "")
             + ("" if within_calls else f"; over the {run['max_calls']}-call limit")
         )
-        return Score(value=value, explanation=explanation, metadata=run)
+        return Score(value=value, explanation=explanation, metadata=score_metadata)
 
     return score
 
