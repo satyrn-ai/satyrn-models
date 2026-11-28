@@ -13,7 +13,8 @@ pre_model_eval: false
 
 model:
   peft:
-    r: 64
+    r: 128
+    adapter_scale: 0.95
 
 datasets:
   cpt:
