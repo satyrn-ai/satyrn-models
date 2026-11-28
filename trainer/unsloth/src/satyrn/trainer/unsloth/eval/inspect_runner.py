@@ -10,6 +10,7 @@ import mlflow
 from inspect_ai.model import GenerateConfig, Model
 from inspect_evals.humaneval import humaneval
 
+from satyrn.trainer.unsloth.eval.agent_eval.inspect_task import agent_eval
 from satyrn.trainer.unsloth.eval.python_eval import python_eval
 from satyrn.trainer.unsloth.eval.utils import model_in_inference_mode
 
@@ -27,14 +28,14 @@ os.environ.setdefault("INSPECT_LOG_LEVEL", "NOTSET")
 def run_eval_suite(
     model: Module, tokenizer: PreTrainedTokenizerBase, metadata: dict[str, Any], log_dir: Path
 ) -> list[EvalLog]:
-    """Run HumanEval and PythonEval against a live model, storing metadata in the eval logs."""
+    """Run HumanEval, PythonEval, and AgentEval against a live model, storing metadata in the eval logs."""
     # Lazy import to allow Unsloth patching of Torch and Transformers
-    from satyrn.trainer.unsloth.eval.inspect_api import InMemoryHuggingFaceAPI
+    from satyrn.trainer.unsloth.eval.inspect_api_tool_calling import ToolCallingHuggingFaceAPI
 
-    api = InMemoryHuggingFaceAPI(model, tokenizer, enable_thinking=False)
+    api = ToolCallingHuggingFaceAPI(model, tokenizer, enable_thinking=False)
     eval_model = Model(api, GenerateConfig(max_tokens=4096, max_connections=8))
     with model_in_inference_mode(model), eval_model:
-        return inspect_ai.eval(
+        logs = inspect_ai.eval(
             [humaneval(sandbox="local"), python_eval()],
             model=eval_model,
             log_dir=str(log_dir),
@@ -42,6 +43,16 @@ def run_eval_suite(
             max_samples=8,
             display="plain",
         )
+        # 4 samples at a time: no slower than 8 (batches pad to their longest sample), and a lower memory peak
+        agent_logs = inspect_ai.eval(
+            agent_eval(),
+            model=eval_model,
+            log_dir=str(log_dir),
+            metadata=metadata,
+            max_samples=4,
+            display="plain",
+        )
+    return logs + agent_logs
 
 
 def log_eval_metrics(logs: list[EvalLog], step: int, run_id: str | None = None) -> None:
