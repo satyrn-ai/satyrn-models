@@ -2,9 +2,11 @@
 
 from pathlib import Path
 
+import pytest
+
 from satyrn.dataset import sft
 from satyrn.dataset.llm.context import Context
-from satyrn.dataset.utils.generation import Idea
+from satyrn.dataset.utils.generation import Idea, find_version_check
 
 
 class FakeModel:
@@ -56,3 +58,21 @@ def test_build_dataset_line_generates_trace_in_conversation(tmp_path: Path) -> N
     ]
     judge_prompt = model.calls[2][0]
     assert row["trace"] in judge_prompt
+
+
+@pytest.mark.parametrize(
+    ("code", "blocked"),
+    [
+        ("if sys.version_info >= (3, 15): pass", True),
+        ("if (3, 15) <= sys.version_info: pass", True),
+        ("if sys.version_info.minor == 15: pass", True),
+        ("if 15 <= sys.version_info.minor: pass", True),
+        ("if 0x030F0000 <= sys.hexversion: pass", True),
+        ("if ('3', '15') <= platform.python_version_tuple(): pass", True),
+        ("if (3, 15) <= version_info: pass", True),
+        ("print(sys.version_info)\nx = 3 <= 4", False),
+    ],
+)
+def test_find_version_check_blocks_both_comparison_sides(code: str, blocked: bool) -> None:
+    result = find_version_check(code)
+    assert (result is not None) is blocked

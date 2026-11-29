@@ -67,9 +67,9 @@ def idea_hash(idea: Idea) -> str:
 
 def find_version_check(code: str) -> str | None:
     """Return a rejection message if code compares the Python version at runtime, else None."""
-    version_check = re.compile(
-        r"\b(version_info|hexversion|python_version_tuple\(\))(\[[^\]]*\]|\.(major|minor|micro))?\s*(<=|>=|<|>|==|!=)"
-    )
+    version_ref = r"(?:version_info|hexversion|python_version_tuple\(\))(?:\[[^\]]*\]|\.(?:major|minor|micro))?"
+    operator = r"(?:<=|>=|<|>|==|!=)"
+    version_check = re.compile(rf"(?:\b{version_ref}\s*{operator}|{operator}\s*(?:[\w.]*\.)?{version_ref})")
     if version_check.search(code):
         return "Do not check the Python version at runtime. The code must use the feature directly."
     return None
