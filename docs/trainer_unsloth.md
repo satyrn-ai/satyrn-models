@@ -49,3 +49,10 @@ Anything set in the experiment config can be overridden on the same line:
 ```sh
 satyrn-unsloth --config-name experiment/py3.15 model=qwen3-coder-30b-a3b load_in_4bit=true cpt.batch_size=2
 ```
+
+## Publish a model
+
+Set `push_to_hub=true` to upload the merged 16-bit model and a `q4_k_m` GGUF after training.
+By default, the merged model goes to `$HF_USERNAME/<base model name>`; set
+`push_to_hub_path=organization/repo` to choose another repository. The GGUF goes to the same
+repository name with `-GGUF` appended. Publishing requires `HF_TOKEN` with write access.

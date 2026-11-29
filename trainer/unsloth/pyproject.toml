@@ -1,6 +1,6 @@
 [project]
 name = "satyrn-unsloth"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Satyrn Unsloth Trainer"
 requires-python = ">=3.13.9,<3.15"
 dependencies = [
@@ -16,6 +16,8 @@ dependencies = [
     "hydra-core>=1.4.0rc3",
     "omegaconf>=2.4.1rc1",
     "mlflow==3.18.0",
+    "huggingface-hub",
+    "jinja2",
     "nvidia-ml-py>=13.610.43",
     "psutil>=7.2.2",
     "pyrsmi>=1.1.0",
@@ -24,6 +26,10 @@ dependencies = [
     "agent-client-protocol==1.0.0",
     # pyspark, preinstalled on Molab, does not support pandas 3 yet
     "pandas<3",
+    "click",
+    "rich",
+    "matplotlib",
+    "coloraide",
 ]
 
 [project.optional-dependencies]
@@ -31,10 +37,15 @@ dev = ["pytest>=9,<10", "ruff==0.17.5"]
 
 [project.scripts]
 satyrn-unsloth = "satyrn.trainer.unsloth.run:main"
+satyrn-model-eval = "satyrn.trainer.unsloth.eval.post_training.cli:main"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "../../VERSION"
+pattern = "(?P<version>.+)"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/satyrn"]
