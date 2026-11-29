@@ -1,7 +1,7 @@
 # Fine-tuning Satyrn language models for Python 3.15
 
 Satyrn models are local language models fine-tuned to work as agents in coding harnesses such as Pi and to write
-code using features of latest Python versions. This tutorial will show you how to train your own Satyrn model 
+code using features of latest Python versions. This tutorial will show you how to train your own Satyrn model
 and compare its evaluation scores with other runs.
 
 You can follow these steps in a terminal of any Linux machine with an Nvidia GPU, such as a
@@ -305,16 +305,18 @@ especially [GRPO with TRL][hf-grpo-trl], Unsloth's [Reinforcement Learning Guide
 [unsloth-rl]: https://unsloth.ai/docs/get-started/reinforcement-learning-rl-guide
 [trl-grpo-values]: https://huggingface.co/docs/trl/main/en/logging#crucial-grpo-values
 
-### HumanEval and Python Eval scores
+### HumanEval, Satyrn Python Eval and Satyrn Agent Eval scores
 
-We run two evaluations during training:
+We run three evaluations during training:
 
 - HumanEval, which is a standard set of simple Python programming tasks
 - Python Eval, which is our own set of programming tasks requiring features added in Python 3.14 and 3.15
+- Agent Eval, which is our own set of agentic coding tasks testing tool use, recovery from failures and stopping once a task is done
 
 You can follow these evaluations after every stage in the terminal output.
 
-**HumanEval**
+#### HumanEval
+
 ```
 Running 1 tasks...
 ---------------------------------------------------------
@@ -339,7 +341,8 @@ Log: logs/2026-10-21T17-48-19-00-00_humaneval_novo5pCanCLo9PudPNRbKJ.eval
 ---------------------------------------------------------
 ```
 
-**Our custom Python Eval**
+#### Satyrn Python Eval
+
 ```
 Running 1 tasks...
 ---------------------------------------------------------
@@ -376,6 +379,36 @@ Log: logs/2026-10-21T18-05-35-00-00_python-eval_FQb83R3ifskWXNCfNTzRTi.eval
 Python Eval scores are further divided by Python version and PEP, so you can see which new features the model handles
 well. These per-PEP scores are only shown in the terminal output.
 
+#### Satyrn Agent Score
+
+A third evaluation measures agent behaviour: whether the model makes correct tool calls and knows when to stop. The
+model gets small coding tasks in a project folder, works on them with file and shell tools, and hidden tests check the
+result.
+
+```
+---------------------------------------------------------
+agent_eval (14 samples): huggingface-local/huggingface-local
+max_samples: 4, dataset: (samples)
+
+total time:                                                   0:00:55
+huggingface-local/huggingface-local                           28,900 tokens [I: 20,018, O: 8,882]
+clean         solved         self_stop         invalid_tool_calls         failed_calls         turns
+mean   0.214  mean    0.357  mean       0.929  mean                0.214  mean          0.071  mean   1.214
+Log: results/20261128-1807-dev-test-agent-eval-check/evals/2026-11-28T17-08-32-00-00_agent-eval_Mcbg8946rFL7knToMz9cjJ.eval
+---------------------------------------------------------
+```
+
+A sample is clean when its tests pass, the model stopped on its own and it made no escapes or malformed calls.
+
+- `clean`: the share of clean samples, the headline Agent Score
+- `solved`: the share of samples whose tests pass
+- `self_stop`: the share that ended with an answer rather than at the turn cap
+- `invalid_tool_calls`: malformed tool calls, or tool calls written as plain text, per sample
+- `failed_calls`: valid tool calls whose operation failed, per sample
+- `turns`: turns per sample
+
+The shell commands the model runs execute on the training machine.
+
 > [!NOTE]
 > The terminal output is saved as a `train.log` artifact of the parent run in MLflow.
 >
@@ -410,11 +443,6 @@ new Python features.
 
 You will also see that `humaneval_verify_accuracy` decreases somewhat. This is expected, as any tuning causes the
 model to forget some of its original training. Our goal is to reduce this **forgetting** as much as possible.
-
-> [!IMPORTANT]
-> We currently don't have an evaluation which would tell us how well the model behaves as an **agent**. A good agent should
-> use tool calls correctly and be able to decide when to stop calling tools and finish the task. If you have an idea
-> how we can add this to training, that would be a great contribution.
 
 ### May the best model win!
 
