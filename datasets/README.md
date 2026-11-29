@@ -9,8 +9,6 @@ This table records the methodology used to generate each dataset: model and prom
 | `python3.14/sft.jsonl` | 1537 | 700k   | 650k   | deepseek-v4-flash | Using code from [PR #19](https://github.com/satyrn-ai/satyrn-models/pull/19), which improves the `trace` field holding the model's reasoning. |
 | `python3.15/sft.jsonl` | 1511 | 800k   | 750k   | deepseek-v4-pro   | **DEPRECATED**. The `trace` field describes the example, not reasoning in the first person.                                                 |
 | `python3.15/sft2.jsonl` | 1902 | 1.8M  | 1.7M   | deepseek-v4-flash | -                                                                                                                                            |
-| `python3.14/sft3.jsonl` | 1650 | 830k  | 770k   | deepseek-v4-flash | Combined `python3.14/sft.jsonl` + `python3.14/sft-PEP750.jsonl` with reasoning traces rewritten to 80–200 words grounded in reference docs, no prose bloat. |
-| `python3.15/sft3.jsonl` | 3413 | 2.4M  | 2.2M   | deepseek-v4-flash, deepseek-v4-pro | Combined `python3.15/sft.jsonl` + `python3.15/sft2.jsonl` with reasoning traces rewritten as above. |
 | `python3.14/sft4.jsonl` | 1137 | 610k | 570k | deepseek-v4-pro | Combined `python3.14/sft.jsonl` + `python3.14/sft-PEP750.jsonl` with each trace rewritten to reason through the solution step by step. Rows that failed the previous Python version check were dropped. |
 | `python3.15/sft4.jsonl` | 2268 | 1.4M | 1.3M | deepseek-v4-pro | As above, from `python3.15/sft2.jsonl` + `python3.15/sft.jsonl`. |
 | `python3.14/sft4.1.jsonl` | 287 | 200k | 190k | deepseek-v4-pro | Regenerated from the rows dropped from `python3.14/sft4.jsonl`, using code from [PR #91](https://github.com/satyrn-ai/satyrn-models/pull/91). |
