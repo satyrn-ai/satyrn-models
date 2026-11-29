@@ -23,7 +23,6 @@ from omegaconf import DictConfig
 from satyrn.trainer.unsloth.config import (
     ExperimentConfig,
     StageName,
-    basename,
     calculate_eval_steps,
     log_config,
     validate_config,
@@ -33,6 +32,7 @@ from satyrn.trainer.unsloth.eval.agent_eval import TASKS_ENV, agent_eval
 from satyrn.trainer.unsloth.eval.inspect_runner import run_inspect_eval
 from satyrn.trainer.unsloth.eval.python_eval import python_eval
 from satyrn.trainer.unsloth.eval.qa import run_eval_qa
+from satyrn.trainer.unsloth.hub import upload_to_hub
 from satyrn.trainer.unsloth.log_capture import tee_output
 from satyrn.trainer.unsloth.rl.prompt import to_chat_prompt
 from satyrn.trainer.unsloth.rl.reward import reward_correct_code
@@ -40,7 +40,7 @@ from satyrn.trainer.unsloth.secrets import load_secrets
 
 if TYPE_CHECKING:
     from torch.nn import Module
-    from transformers import PreTrainedTokenizerBase, ProcessorMixin, Trainer
+    from transformers import PreTrainedTokenizerBase, Trainer
 
 logger = logging.getLogger(__name__)
 logging.getLogger("satyrn").setLevel(logging.INFO)
@@ -178,18 +178,6 @@ def evaluate_model(stage_name: StageName, model: Module, tokenizer: PreTrainedTo
     run_inspect_eval(stage_name, model, tokenizer, python_eval())
     if os.environ.get(TASKS_ENV):
         run_inspect_eval(stage_name, model, tokenizer, agent_eval())
-
-
-def upload_to_hub(model: Module, processor: ProcessorMixin, config: ExperimentConfig) -> None:
-    """Push the trained model to the Hugging Face Hub."""
-    hub_model_id = config.push_to_hub_path or f"{os.environ['HF_USERNAME']}/{basename(config.model.name)}"
-    gguf_hub_model_id = f"{hub_model_id}-GGUF"
-
-    logger.info("Pushing merged model to Hugging Face Hub: https://huggingface.co/%s", hub_model_id)
-    model.push_to_hub_merged(hub_model_id, processor, save_method="merged_16bit")
-
-    logger.info("Pushing GGUF model to Hugging Face Hub: https://huggingface.co/%s", gguf_hub_model_id)
-    model.push_to_hub_gguf(gguf_hub_model_id, processor, quantization_method="q4_k_m")
 
 
 @hydra.main(config_path=CONFIG_DIR)
