@@ -14,7 +14,7 @@ from inspect_ai.log import read_eval_log
 from omegaconf import OmegaConf
 
 from satyrn.trainer.unsloth.config import ExperimentConfig, StageName, validate_config
-from satyrn.trainer.unsloth.eval.score import satyrn_models_score
+from satyrn.trainer.unsloth.eval.score import eval_scores, satyrn_models_score
 
 MLFLOW_RUN_LINE = re.compile(r"🏃 View run (\S+) at: (\S+)")
 
@@ -90,6 +90,33 @@ class TuningRun:
             checkpoint.is_evaluated for stage in self.stages for checkpoint in stage.checkpoints
         )
 
+    def load_scores(self) -> None:
+        """Fill the scores of the model from the eval logs of the run."""
+        stages_by_name = {stage.name: stage for stage in self.stages}
+
+        for log_path in sorted((self.run_dir / "evals").glob("*.eval")):
+            log = read_eval_log(str(log_path), header_only=True)
+            if log.status != "success":
+                continue
+
+            metadata = log.eval.metadata or {}
+            stage_name = metadata.get("stage")
+            stage = stages_by_name.get(stage_name)
+            checkpoint = stage.find_checkpoint(metadata.get("global_step")) if stage else None
+
+            # Add untrained model scores from the "pre" stage
+            if stage_name == "pre":
+                scores = self.pre_scores
+            elif checkpoint:
+                scores = checkpoint.scores
+            else:
+                continue
+
+            scores.update(eval_scores(log))
+            satyrn_score = satyrn_models_score(scores)
+            if satyrn_score is not None:
+                scores["satyrn_score"] = satyrn_score
+
 
 def mlflow_run_urls(run_dir: Path) -> dict[str, str]:
     """Return the MLflow run URLs in run.log by run name."""
@@ -110,33 +137,6 @@ def load_checkpoint(path: Path) -> Checkpoint:
     return Checkpoint(path, json.loads((path / "trainer_state.json").read_text()))
 
 
-def load_scores(run: TuningRun) -> None:
-    """Fill the scores of the model from the eval logs of the run."""
-    stages_by_name = {stage.name: stage for stage in run.stages}
-
-    for log_path in sorted((run.run_dir / "evals").glob("*.eval")):
-        log = read_eval_log(str(log_path), header_only=True)
-        if log.status != "success":
-            continue
-
-        metadata = log.eval.metadata or {}
-        stage_name = metadata.get("stage")
-        stage = stages_by_name.get(stage_name)
-        checkpoint = stage.find_checkpoint(metadata.get("global_step")) if stage else None
-
-        # Add untrained model scores from the "pre" stage
-        if stage_name == "pre":
-            scores = run.pre_scores
-        elif checkpoint:
-            scores = checkpoint.scores
-        else:
-            continue
-
-        scores[log.eval.task_display_name] = log.results.scores[0].metrics["accuracy"].value
-        if {"humaneval", "python_eval"} <= scores.keys():
-            scores["satyrn_score"] = satyrn_models_score(scores["python_eval"], scores["humaneval"])
-
-
 def load_run_data(run_dir: Path) -> TuningRun:
     """Load a training run from its run directory."""
     config = validate_config(OmegaConf.load(run_dir / ".hydra" / "config.yaml"))
@@ -150,5 +150,5 @@ def load_run_data(run_dir: Path) -> TuningRun:
             checkpoints.sort(key=lambda checkpoint: checkpoint.state["global_step"])
             stages.append(Stage(stage_name, url, checkpoints))
     run = TuningRun(run_dir, config, urls[config.run_name], stages)
-    load_scores(run)
+    run.load_scores()
     return run
