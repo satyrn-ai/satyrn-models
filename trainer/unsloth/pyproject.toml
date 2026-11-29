@@ -1,6 +1,6 @@
 [project]
 name = "satyrn-unsloth"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Satyrn Unsloth Trainer"
 requires-python = ">=3.13.9,<3.15"
 dependencies = [
@@ -27,6 +27,7 @@ dependencies = [
     "click",
     "rich",
     "matplotlib",
+    "coloraide",
 ]
 
 [project.optional-dependencies]
@@ -39,6 +40,10 @@ satyrn-model-eval = "satyrn.trainer.unsloth.eval.post_training.cli:main"
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "../../VERSION"
+pattern = "(?P<version>.+)"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/satyrn"]

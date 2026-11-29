@@ -1,8 +1,10 @@
 """Dark theme with Satyrn logo for charts."""
 
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+from coloraide import Color
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.image import imread
@@ -13,7 +15,43 @@ TEXT = "#c9ccd1"
 MUTED = "#8a8e97"
 GRID = "#23252b"
 LOSS_GRAY = "#6b6f78"
-PALETTE = ("#E69F00", "#56B4E9", "#009E73", "#F0E442")
+PALETTE = ("#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#D55E00", "#CC79A7", "#E6E6E6")
+
+
+@dataclass(frozen=True)
+class SeriesStyle:
+    label: str
+    color: str
+    hero: bool = False
+
+
+SERIES = {
+    "humaneval": SeriesStyle("HumanEval", PALETTE[0]),
+    "python_eval": SeriesStyle("PythonEval", PALETTE[1]),
+    "agent_eval": SeriesStyle("AgentEval", PALETTE[3]),
+    "satyrn_score": SeriesStyle("Satyrn Score", PALETTE[2], hero=True),
+}
+
+
+def plot_series(axis: Axes, x_values, scores, column: str) -> None:
+    """Plot scores of a metric in its theme style, drawing the hero series bolder and outlined."""
+    style = SERIES[column]
+    line_width = 4 if style.hero else 2
+    marker_size = 8 if style.hero else 6
+    brighter = Color(style.color).convert("oklch").set("lightness", lambda lightness: lightness + 0.4 * (1 - lightness))
+    edge_color = brighter.convert("srgb").fit().to_string(hex=True) if style.hero else BACKGROUND
+    axis.plot(
+        x_values,
+        scores,
+        color=style.color,
+        label=style.label,
+        linewidth=line_width,
+        marker="o",
+        markeredgecolor=edge_color,
+        markeredgewidth=1.5,
+        markersize=marker_size,
+        zorder=3,
+    )
 
 
 def style_axes(*axes: Axes) -> None:

@@ -12,9 +12,9 @@ from satyrn.trainer.unsloth.eval.post_training.charts.theme import (
     GRID,
     LOSS_GRAY,
     MUTED,
-    PALETTE,
     TEXT,
     add_logo,
+    plot_series,
     style_axes,
 )
 from satyrn.trainer.unsloth.eval.post_training.tuning_run import TuningRun
@@ -28,7 +28,7 @@ def plot_tuning_run(run: TuningRun, path: Path) -> None:
         for checkpoint in stage.checkpoints:
             rows.append({"stage": stage.name, **checkpoint.scores, "val_loss": checkpoint.last_logged("eval_loss")})
     score_columns = ["humaneval", "python_eval", "satyrn_score"]
-    models = pandas.DataFrame(rows, columns=["stage", *score_columns, "val_loss"])
+    models =pandas.DataFrame(rows, columns=["stage", *score_columns, "val_loss"])
 
     figure = Figure(figsize=(12, 6), facecolor=BACKGROUND)
     score_axis = figure.add_subplot()
@@ -59,19 +59,9 @@ def plot_tuning_run(run: TuningRun, path: Path) -> None:
             label = None if loss_axis.lines else "Validation loss"
             loss_axis.plot(losses.index, losses, color=LOSS_GRAY, linewidth=1.6, linestyle="--", label=label, zorder=2)
 
-    column_labels = {"humaneval": "HumanEval", "python_eval": "PythonEval", "satyrn_score": "Satyrn Score"}
-    for index, column in enumerate(score_columns):
+    for column in score_columns:
         scores = models[column].dropna()
-        score_axis.plot(
-            scores.index,
-            scores,
-            color=PALETTE[index],
-            linewidth=2,
-            marker="o",
-            markersize=4,
-            label=column_labels[column],
-            zorder=3,
-        )
+        plot_series(score_axis, scores.index, scores, column)
 
     # Rail along the bottom: evaluated checkpoints bright, pending ones faint
     is_evaluated = models["satyrn_score"].notna()
