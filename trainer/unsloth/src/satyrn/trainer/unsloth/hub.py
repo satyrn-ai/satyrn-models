@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import mlflow
-from huggingface_hub import ModelCard
+from huggingface_hub import HfApi, ModelCard
 from hydra.core.hydra_config import HydraConfig
 from jinja2 import Template
 from mlflow.utils.mlflow_tags import MLFLOW_GIT_BRANCH, MLFLOW_GIT_COMMIT
@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from satyrn.trainer.unsloth.config import ExperimentConfig
 
 logger = logging.getLogger(__name__)
+MODEL_CARD_DIR = Path(__file__).with_name("model_card")
 
 
 def render_model_card(repo_id: str, config: ExperimentConfig, *, is_gguf: bool = False) -> str:
@@ -49,7 +50,7 @@ def render_model_card(repo_id: str, config: ExperimentConfig, *, is_gguf: bool =
         )
     today = date.today()
     model_name = repo_id.rpartition("/")[-1]
-    template = Template(Path(__file__).with_name("model_card.md.j2").read_text(encoding="utf-8"))
+    template = Template((MODEL_CARD_DIR / "model_card.md.j2").read_text(encoding="utf-8"))
     return template.render(
         date=today.isoformat(),
         year=today.year,
@@ -72,6 +73,7 @@ def render_model_card(repo_id: str, config: ExperimentConfig, *, is_gguf: bool =
 
 def push_model_card(repo_id: str, rendered_card: str) -> None:
     """Replace Unsloth's card body with the Satyrn card while preserving YAML metadata."""
+    HfApi().upload_folder(folder_path=MODEL_CARD_DIR, repo_id=repo_id, allow_patterns="*.svg")
     card = ModelCard.load(repo_id)
     card.text = f"{rendered_card.strip()}\n"
     card.push_to_hub(repo_id)

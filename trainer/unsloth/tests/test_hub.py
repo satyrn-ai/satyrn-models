@@ -31,6 +31,8 @@ def test_publish_both_models_and_preserve_each_card(training_run: None, monkeypa
         "org/model-GGUF": ModelCard("---\nbase_model: org/model\ntags:\n- gguf\n---\n# GGUF\n"),
     }
     pushed = {}
+    api = Mock()
+    monkeypatch.setattr(hub, "HfApi", lambda: api)
     monkeypatch.setattr(hub.ModelCard, "load", lambda repo_id: cards[repo_id])
     monkeypatch.setattr(hub.ModelCard, "push_to_hub", lambda card, repo_id: pushed.update({repo_id: card.content}))
     model = Mock()
@@ -63,10 +65,15 @@ def test_publish_both_models_and_preserve_each_card(training_run: None, monkeypa
     assert "GGUF-compatible" in pushed["org/model-GGUF"]
     assert cards["org/model"].data.license == "apache-2.0"
     assert cards["org/model-GGUF"].data.base_model == "org/model"
+    assert api.upload_folder.call_args_list == [
+        call(folder_path=hub.MODEL_CARD_DIR, repo_id="org/model", allow_patterns="*.svg"),
+        call(folder_path=hub.MODEL_CARD_DIR, repo_id="org/model-GGUF", allow_patterns="*.svg"),
+    ]
 
 
 def test_card_replaces_text_while_preserving_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
     card = ModelCard("---\nlicense: mit\n---\n# Original\n")
+    monkeypatch.setattr(hub, "HfApi", lambda: Mock())
     monkeypatch.setattr(hub.ModelCard, "load", lambda repo_id: card)
     push = Mock()
     monkeypatch.setattr(hub.ModelCard, "push_to_hub", push)
