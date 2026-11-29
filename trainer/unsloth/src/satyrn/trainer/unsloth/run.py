@@ -28,7 +28,7 @@ from satyrn.trainer.unsloth.config import (
     validate_config,
 )
 from satyrn.trainer.unsloth.dataset_packing import pack_documents
-from satyrn.trainer.unsloth.eval.agent_eval import TASKS_ENV, agent_eval
+from satyrn.trainer.unsloth.eval.agent_eval.inspect_task import agent_eval
 from satyrn.trainer.unsloth.eval.inspect_runner import run_inspect_eval
 from satyrn.trainer.unsloth.eval.python_eval import python_eval
 from satyrn.trainer.unsloth.eval.qa import run_eval_qa
@@ -174,11 +174,10 @@ def log_code_version() -> None:
 def evaluate_model(stage_name: StageName, model: Module, tokenizer: PreTrainedTokenizerBase) -> None:
     """Run every eval against the model as it stands after stage_name."""
     run_eval_qa(stage_name, model, tokenizer)
-    run_inspect_eval(stage_name, model, tokenizer, humaneval(sandbox="local"))
-    run_inspect_eval(stage_name, model, tokenizer, python_eval())
-    if os.environ.get(TASKS_ENV):
-        # 4 samples at a time: no slower than 8 (batches pad to their longest sample), and a lower memory peak
-        run_inspect_eval(stage_name, model, tokenizer, agent_eval(), batch_size=4)
+    run_inspect_eval(stage_name, model, tokenizer, humaneval(sandbox="local"), batch_size=8)
+    run_inspect_eval(stage_name, model, tokenizer, python_eval(), batch_size=8)
+    # 4 samples at a time: no slower than 8 (batches pad to their longest sample), and a lower memory peak
+    run_inspect_eval(stage_name, model, tokenizer, agent_eval(), batch_size=4)
 
 
 @hydra.main(config_path=CONFIG_DIR)

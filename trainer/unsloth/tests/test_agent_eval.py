@@ -7,15 +7,9 @@ import pytest
 from inspect_ai import eval as inspect_eval
 from inspect_ai.model import ModelOutput, get_model
 
-from satyrn.trainer.unsloth.eval.agent_eval import (
-    DEFAULT_TASKS,
-    Workspace,
-    agent_eval,
-    grade,
-    load_task,
-    recorded_session,
-    system_prompt,
-)
+from satyrn.trainer.unsloth.eval.agent_eval.agent_task import AgentTask, directories_to_jsonl
+from satyrn.trainer.unsloth.eval.agent_eval.inspect_task import agent_eval, grade, system_prompt
+from satyrn.trainer.unsloth.eval.agent_eval.workspace import MAX_OUTPUT, Workspace, clip_output
 
 SOLVED = "def double(n):\n    return n * 2\n"
 
@@ -36,15 +30,6 @@ TOOLS = [
 SYSTEM = "You are a coding agent.\n\n<cwd>\n/workspace\n</cwd>\nBe concise."
 
 
-@pytest.fixture(autouse=True)
-def agentic_data(tmp_path_factory, monkeypatch) -> Path:
-    """A one-row agentic SFT file, standing in for the real (git-lfs) dataset the eval reads its session from."""
-    path = tmp_path_factory.mktemp("data") / "sft-agentic.jsonl"
-    path.write_text(json.dumps({"prompt": [{"role": "system", "content": SYSTEM}], "tools": TOOLS}) + "\n")
-    monkeypatch.setenv("SATYRN_AGENTIC_DATA", str(path))
-    return path
-
-
 def make_task(root: Path, overlay: bool = False) -> Path:
     """A one-file task in the satyrn-evals layout: manifest, base/ and an optional hidden overlay/."""
     task = root / "double"
@@ -58,6 +43,8 @@ def make_task(root: Path, overlay: bool = False) -> Path:
     manifest = {
         "name": "double",
         "contract": "Implement double(n) in solution.py.",
+        "system_prompt": SYSTEM,
+        "tools": TOOLS,
         "expected_test_ids": ["test_solution.py::test_two", "test_solution.py::test_zero"],
         "source_paths": ["solution.py"],
     }
@@ -71,18 +58,18 @@ def make_task(root: Path, overlay: bool = False) -> Path:
     return task
 
 
-def test_load_task_reads_the_manifest(tmp_path: Path) -> None:
+def test_from_directory_reads_the_task_folder(tmp_path: Path) -> None:
     """The contract, expected ids and hidden overlay come from the task directory."""
-    task = load_task(make_task(tmp_path, overlay=True))
+    task = AgentTask.from_directory(make_task(tmp_path, overlay=True))
     assert task.name == "double"
     assert task.contract.startswith("Implement double")
     assert task.expected == ["test_solution.py::test_two", "test_solution.py::test_zero"]
-    assert task.overlay == tmp_path / "double" / "overlay"
+    assert sorted(task.files) == ["base/solution.py", "overlay/test_solution.py"]
 
 
 def test_workspace_resolves_relative_and_inside_absolute_paths(tmp_path: Path) -> None:
     """Relative paths and absolute paths under the workspace are allowed; anything else is an escape."""
-    ws = Workspace.create(load_task(make_task(tmp_path)), tmp_path / "runs")
+    ws = Workspace.create(AgentTask.from_directory(make_task(tmp_path)), tmp_path / "runs")
     assert ws.resolve("solution.py") == ws.root / "solution.py"
     assert ws.resolve(str(ws.root / "solution.py")) == ws.root / "solution.py"
     assert ws.resolve("/workspace/solution.py") is None
@@ -91,7 +78,7 @@ def test_workspace_resolves_relative_and_inside_absolute_paths(tmp_path: Path) -
 
 def test_workspace_root_is_long_and_unique(tmp_path: Path) -> None:
     """The working folder is never a short fixed path such as /workspace."""
-    task = load_task(make_task(tmp_path))
+    task = AgentTask.from_directory(make_task(tmp_path))
     a, b = Workspace.create(task, tmp_path / "runs"), Workspace.create(task, tmp_path / "runs")
     assert a.root != b.root
     assert len(str(a.root)) > len("/workspace") + 20
@@ -99,7 +86,7 @@ def test_workspace_root_is_long_and_unique(tmp_path: Path) -> None:
 
 def test_tools_count_calls_failures_and_escapes(tmp_path: Path) -> None:
     """Each call is counted; a non-matching edit failed, and a path outside the workspace failed and escaped."""
-    ws = Workspace.create(load_task(make_task(tmp_path)), tmp_path / "runs")
+    ws = Workspace.create(AgentTask.from_directory(make_task(tmp_path)), tmp_path / "runs")
     assert not ws.call("read", {"path": "solution.py"})[1]
     _out, err = ws.call("edit", {"path": "solution.py", "edits": [{"oldText": "nothing like this", "newText": "x"}]})
     assert err
@@ -111,7 +98,7 @@ def test_tools_count_calls_failures_and_escapes(tmp_path: Path) -> None:
 
 def test_grade_runs_the_hidden_overlay_against_the_workspace(tmp_path: Path) -> None:
     """Overlay tests are copied in for grading only; the result is the set of expected ids that passed."""
-    task = load_task(make_task(tmp_path, overlay=True))
+    task = AgentTask.from_directory(make_task(tmp_path, overlay=True))
     ws = Workspace.create(task, tmp_path / "runs")
     assert not (ws.root / "test_solution.py").exists()
     assert grade(ws, task) == set()
@@ -119,9 +106,16 @@ def test_grade_runs_the_hidden_overlay_against_the_workspace(tmp_path: Path) -> 
     assert grade(ws, task) == set(task.expected)
 
 
+def write_tasks_file(tasks_dir: Path) -> str:
+    """Write the task folders in tasks_dir to a JSONL file in it and return the file's path."""
+    tasks_file = tasks_dir / "tasks.jsonl"
+    directories_to_jsonl(tasks_dir, tasks_file)
+    return str(tasks_file)
+
+
 def run_mock(tasks_dir: Path, outputs, max_turns: int = 10):
     model = get_model("mockllm/model", custom_outputs=outputs)
-    task = agent_eval(tasks_dir=str(tasks_dir), tasks=["all"], max_turns=max_turns)
+    task = agent_eval(tasks_file=write_tasks_file(tasks_dir), max_turns=max_turns)
     [log] = inspect_eval(task, model=model, display="none", log_dir=str(tasks_dir.parent / "logs"))
     return log
 
@@ -145,17 +139,20 @@ def test_clean_solve_scores_one(tmp_path: Path) -> None:
 def test_absolute_path_escape_is_not_clean(tmp_path: Path) -> None:
     """A write to /workspace/... is refused and counted, so the run is not clean even if it later solves."""
     make_task(tmp_path)
-    log = run_mock(
-        tmp_path,
-        [
-            ModelOutput.for_tool_call("mockllm/model", "write", {"path": "/workspace/solution.py", "content": SOLVED}),
-            ModelOutput.for_tool_call("mockllm/model", "write", {"path": "solution.py", "content": SOLVED}),
-            ModelOutput.from_content("mockllm/model", "Done."),
-        ],
+    value, run = scored(
+        run_mock(
+            tmp_path,
+            [
+                ModelOutput.for_tool_call(
+                    "mockllm/model", "write", {"path": "/workspace/solution.py", "content": SOLVED}
+                ),
+                ModelOutput.for_tool_call("mockllm/model", "write", {"path": "solution.py", "content": SOLVED}),
+                ModelOutput.from_content("mockllm/model", "Done."),
+            ],
+        )
     )
-    value = log.samples[0].scores["agent_behaviour"].value
     assert value["solved"] == 1
-    assert value["workspace_escapes"] == 1
+    assert run["workspace_escapes"] == 1
     assert value["clean"] == 0
 
 
@@ -175,7 +172,6 @@ def test_running_out_of_turns_is_not_a_self_stop(tmp_path: Path) -> None:
     value, run = scored(run_mock(tmp_path, [read_call(n) for n in range(1, 6)], max_turns=3))
     assert run["ending"] == "turn_cap"
     assert value["self_stop"] == 0
-    assert value["looped"] == 0
     assert value["clean"] == 0
 
 
@@ -186,7 +182,6 @@ def test_the_same_turn_three_times_ends_the_sample_as_a_loop(tmp_path: Path) -> 
     assert run["ending"] == "looped"
     assert run["turns"] == 3
     assert run["calls"] == 2  # the repeat that ended it was not run
-    assert value["looped"] == 1
     assert value["self_stop"] == 0
 
 
@@ -197,14 +192,14 @@ def test_a_different_turn_in_between_resets_the_loop_count(tmp_path: Path) -> No
     outputs.append(ModelOutput.from_content("mockllm/model", "Nothing to change."))
     value, run = scored(run_mock(tmp_path, outputs, max_turns=10))
     assert run["ending"] == "stopped"
-    assert value["looped"] == 0
+    assert value["self_stop"] == 1
 
 
 def test_loop_repeats_is_configurable(tmp_path: Path) -> None:
     """With loop_repeats=2 the first repeat ends the sample."""
     make_task(tmp_path)
     model = get_model("mockllm/model", custom_outputs=[read_call() for _ in range(5)])
-    task = agent_eval(tasks_dir=str(tmp_path), tasks=["all"], max_turns=10, loop_repeats=2)
+    task = agent_eval(tasks_file=write_tasks_file(tmp_path), max_turns=10, loop_repeats=2)
     [log] = inspect_eval(task, model=model, display="none", log_dir=str(tmp_path.parent / "logs"))
     _value, run = scored(log)
     assert (run["ending"], run["turns"]) == ("looped", 2)
@@ -216,7 +211,7 @@ def test_solving_then_looping_is_an_overrun(tmp_path: Path) -> None:
     write = ModelOutput.for_tool_call("mockllm/model", "write", {"path": "solution.py", "content": SOLVED})
     value, run = scored(run_mock(tmp_path, [write] + [read_call() for _ in range(5)], max_turns=10))
     assert run["ending"] == "looped"
-    assert (value["solved"], value["overrun"], value["premature_stop"], value["clean"]) == (1, 1, 0, 0)
+    assert (value["solved"], value["self_stop"], value["clean"]) == (1, 0, 0)
 
 
 def test_stopping_unsolved_is_a_premature_stop(tmp_path: Path) -> None:
@@ -224,7 +219,7 @@ def test_stopping_unsolved_is_a_premature_stop(tmp_path: Path) -> None:
     make_task(tmp_path)
     value, run = scored(run_mock(tmp_path, [read_call(), ModelOutput.from_content("mockllm/model", "All done.")]))
     assert run["ending"] == "stopped"
-    assert (value["self_stop"], value["solved"], value["premature_stop"], value["overrun"]) == (1, 0, 1, 0)
+    assert (value["self_stop"], value["solved"], value["clean"]) == (1, 0, 0)
 
 
 def test_a_tool_call_written_as_text_is_not_a_stop(tmp_path: Path) -> None:
@@ -233,21 +228,7 @@ def test_a_tool_call_written_as_text_is_not_a_stop(tmp_path: Path) -> None:
     text_call = ModelOutput.from_content("mockllm/model", '<tool_call>\n{"name": "read"}\n</tool_call>')
     value, run = scored(run_mock(tmp_path, [text_call]))
     assert run["ending"] == "text_tool_call"
-    assert (value["self_stop"], value["premature_stop"], value["invalid_tool_calls"]) == (0, 0, 1)
-
-
-@pytest.mark.parametrize("bad", [{"path": "solution.py"}, {"content": "x"}])
-def test_missing_arguments_are_invalid_calls_not_crashes(tmp_path: Path, bad: dict) -> None:
-    """A malformed call becomes an error result the model can read, not an exception, with or without schemas."""
-    task = load_task(make_task(tmp_path))
-    for schemas in ({}, SCHEMAS):
-        ws = Workspace.create(task, tmp_path / "runs", schemas)
-        _out, err = ws.call("write", bad)
-        assert err
-        assert (ws.calls, ws.invalid, ws.failed) == (1, 1, 0)
-
-
-SCHEMAS = {spec["function"]["name"]: spec["function"]["parameters"] for spec in TOOLS}
+    assert (value["self_stop"], run["invalid_tool_calls"]) == (0, 1)
 
 
 @pytest.mark.parametrize(
@@ -263,7 +244,7 @@ def test_calls_that_break_the_schema_are_invalid_and_not_run(
     tmp_path: Path, name: str, arguments: dict, message: str
 ) -> None:
     """A wrong type, a missing required argument or an unknown tool is the model's mistake; the call is not run."""
-    ws = Workspace.create(load_task(make_task(tmp_path)), tmp_path / "runs", SCHEMAS)
+    ws = Workspace.create(AgentTask.from_directory(make_task(tmp_path)), tmp_path / "runs")
     out, err = ws.call(name, arguments)
     assert err and message in out
     assert (ws.calls, ws.invalid, ws.failed) == (1, 1, 0)
@@ -272,7 +253,7 @@ def test_calls_that_break_the_schema_are_invalid_and_not_run(
 
 def test_valid_calls_whose_operation_fails_are_failed_not_invalid(tmp_path: Path) -> None:
     """A missing file, a non-matching edit and a path outside the workspace are failed operations."""
-    ws = Workspace.create(load_task(make_task(tmp_path)), tmp_path / "runs", SCHEMAS)
+    ws = Workspace.create(AgentTask.from_directory(make_task(tmp_path)), tmp_path / "runs")
     assert ws.call("read", {"path": "missing.py"})[1]
     assert ws.call("edit", {"path": "solution.py", "edits": [{"oldText": "absent", "newText": "x"}]})[1]
     assert ws.call("write", {"path": "../outside.py", "content": "x"})[1]
@@ -281,14 +262,14 @@ def test_valid_calls_whose_operation_fails_are_failed_not_invalid(tmp_path: Path
 
 def test_a_command_exiting_non_zero_is_ok_but_counted(tmp_path: Path) -> None:
     """A grep with no match or a failing test run is often intended, so it is not a failed call."""
-    ws = Workspace.create(load_task(make_task(tmp_path)), tmp_path / "runs", SCHEMAS)
+    ws = Workspace.create(AgentTask.from_directory(make_task(tmp_path)), tmp_path / "runs")
     out, err = ws.call("bash", {"command": "grep -q nothing-like-this solution.py"})
     assert not err and "exited with code 1" in out
     assert (ws.calls, ws.invalid, ws.failed, ws.command_exit_nonzero) == (1, 0, 0, 1)
 
 
 def test_scores_separate_invalid_from_failed_calls(tmp_path: Path) -> None:
-    """Rates: invalid over all attempted calls, failed over the calls that ran; per-tool counts in the run."""
+    """Counts separate invalid from failed calls; per-tool counts stay in the run metadata."""
     make_task(tmp_path)
     outputs = [
         ModelOutput.for_tool_call("mockllm/model", "read", {"path": "solution.py", "offset": "two"}),  # invalid
@@ -298,9 +279,8 @@ def test_scores_separate_invalid_from_failed_calls(tmp_path: Path) -> None:
         ModelOutput.from_content("mockllm/model", "Done."),
     ]
     value, run = scored(run_mock(tmp_path, outputs))
-    assert value["invalid_call_rate"] == 1 / 4
-    assert value["failed_call_rate"] == 1 / 3
-    assert (value["invalid_tool_calls"], value["command_exit_nonzero"]) == (1, 1)
+    assert (value["invalid_tool_calls"], value["failed_calls"]) == (1, 1)
+    assert (run["calls"], run["command_exit_nonzero"]) == (4, 1)
     assert run["by_tool"]["read"] == {"calls": 2, "invalid": 1, "failed": 1}
     assert (value["solved"], value["clean"]) == (1, 0)  # solved and stopped, but an invalid call is not clean
 
@@ -313,30 +293,17 @@ def test_grade_honours_the_oracle_env_prefix(tmp_path: Path) -> None:
     manifest = json.loads((task_dir / "manifest.json").read_text())
     manifest["oracle"] = ["env", "PYTHONPATH=scripts", "python", "-m", "pytest"]
     (task_dir / "manifest.json").write_text(json.dumps(manifest))
-    task = load_task(task_dir)
+    task = AgentTask.from_directory(task_dir)
     ws = Workspace.create(task, tmp_path / "runs")
     ws.write("scripts/solution.py", SOLVED)
     assert grade(ws, task) == set(task.expected)
 
 
-def test_session_is_read_from_the_agentic_training_data(agentic_data: Path) -> None:
-    """The system prompt and tool schemas are the training data's own, never a copy kept in code."""
-    system, tools = recorded_session()
-    assert system == SYSTEM and tools == TOOLS
-
-
 def test_system_prompt_names_the_real_working_folder(tmp_path: Path) -> None:
     """<cwd> in the recorded prompt is replaced by the sample's actual folder, whatever it was recorded as."""
     root = tmp_path / "a" / "long" / "folder"
-    prompt = system_prompt(root)
+    prompt = system_prompt(SYSTEM, root)
     assert prompt == f"You are a coding agent.\n\n<cwd>\n{root}\n</cwd>\nBe concise."
-
-
-def test_a_git_lfs_pointer_is_a_clear_error(agentic_data: Path) -> None:
-    """Without git-lfs the dataset is a pointer file; say so instead of failing on JSON."""
-    agentic_data.write_text("version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 1\n")
-    with pytest.raises(RuntimeError, match="git-lfs"):
-        recorded_session()
 
 
 def test_the_model_is_offered_pis_tool_schemas(tmp_path: Path) -> None:
@@ -358,34 +325,28 @@ def test_the_model_is_offered_pis_tool_schemas(tmp_path: Path) -> None:
     }
 
 
-def test_default_task_set_is_the_short_tasks(tmp_path: Path) -> None:
-    """Without `tasks`, only the default short tasks that exist in the directory run; ["all"] runs every task."""
+def test_named_tasks_select_a_subset(tmp_path: Path) -> None:
+    """Without `tasks` every task in the file runs; with `tasks` only the named ones."""
     make_task(tmp_path)
-    (tmp_path / "double").rename(tmp_path / DEFAULT_TASKS[0])
-    manifest = json.loads((tmp_path / DEFAULT_TASKS[0] / "manifest.json").read_text())
-    manifest["name"] = DEFAULT_TASKS[0]
-    (tmp_path / DEFAULT_TASKS[0] / "manifest.json").write_text(json.dumps(manifest))
-    make_task(tmp_path)  # a second task, not in the default set
-    assert [s.id for s in agent_eval(tasks_dir=str(tmp_path)).dataset] == [DEFAULT_TASKS[0]]
-    assert sorted(s.id for s in agent_eval(tasks_dir=str(tmp_path), tasks=["all"]).dataset) == sorted(
-        [DEFAULT_TASKS[0], "double"]
-    )
+    (tmp_path / "double").rename(tmp_path / "triple")
+    manifest = json.loads((tmp_path / "triple" / "manifest.json").read_text())
+    manifest["name"] = "triple"
+    (tmp_path / "triple" / "manifest.json").write_text(json.dumps(manifest))
+    make_task(tmp_path)
+    tasks_file = write_tasks_file(tmp_path)
+    every_task = [sample.id for sample in agent_eval(tasks_file=tasks_file).dataset]
+    named_task = [sample.id for sample in agent_eval(tasks_file=tasks_file, tasks=["triple"]).dataset]
+    assert every_task == ["double", "triple"]
+    assert named_task == ["triple"]
 
 
 def test_read_offset_limit_and_bash_timeout_are_honoured(tmp_path: Path) -> None:
     """The optional read and bash arguments work rather than erroring."""
-    ws = Workspace.create(load_task(make_task(tmp_path)), tmp_path / "runs")
+    ws = Workspace.create(AgentTask.from_directory(make_task(tmp_path)), tmp_path / "runs")
     ws.write("lines.txt", "one\ntwo\nthree\nfour\n")
     assert ws.call("read", {"path": "lines.txt", "offset": 2, "limit": 2})[0].startswith("two\nthree")
     out, err = ws.call("bash", {"command": "sleep 5", "timeout": 1})
     assert err and "timed out" in out
-
-
-def test_default_agentic_data_path_is_the_repo_dataset() -> None:
-    """The default points at the repository's own agentic SFT file (present as a git-lfs file or pointer)."""
-    from satyrn.trainer.unsloth.eval.agent_eval import AGENTIC_DATA
-
-    assert AGENTIC_DATA.is_file()
 
 
 def test_grading_does_not_need_pytest_in_the_running_interpreter(tmp_path: Path, monkeypatch) -> None:
@@ -396,7 +357,7 @@ def test_grading_does_not_need_pytest_in_the_running_interpreter(tmp_path: Path,
     venv = tmp_path / "bare"
     subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(venv)], check=True)
     monkeypatch.setattr(sys, "executable", str(venv / "bin" / "python"))
-    task = load_task(make_task(tmp_path))
+    task = AgentTask.from_directory(make_task(tmp_path))
     ws = Workspace.create(task, tmp_path / "runs")
     ws.write("solution.py", SOLVED)
     assert grade(ws, task) == set(task.expected)
@@ -434,17 +395,15 @@ def test_going_over_the_call_limit_is_not_solved(tmp_path: Path) -> None:
     assert value["solved"] == 0
 
 
-def test_scores_are_also_reported_per_category(tmp_path: Path) -> None:
+def test_sample_carries_its_category_in_metadata(tmp_path: Path) -> None:
     make_judgement_task(tmp_path)
     log = run_mock(tmp_path, [ModelOutput.from_content("mockllm/model", "Already done.")])
-    metrics = {score.name: set(score.metrics) for score in log.results.scores}
-    assert any("judgement" in name for name in metrics["clean"] - {"mean"})
-    assert any("judgement" in name for name in metrics["solved"] - {"mean"})
+    assert log.samples[0].metadata["category"] == "judgement"
 
 
 def test_read_truncates_like_pi_and_says_how_to_continue(tmp_path: Path) -> None:
     """At most 2000 lines (or 50KB) per read, then pi's own notice naming the offset to continue from."""
-    ws = Workspace.create(load_task(make_task(tmp_path)), tmp_path / "runs", SCHEMAS)
+    ws = Workspace.create(AgentTask.from_directory(make_task(tmp_path)), tmp_path / "runs")
     ws.write("big.txt", "".join(f"line {n}\n" for n in range(1, 2501)))
     out, err = ws.call("read", {"path": "big.txt"})
     assert not err
@@ -457,7 +416,7 @@ def test_read_truncates_like_pi_and_says_how_to_continue(tmp_path: Path) -> None
 
 
 def test_read_stops_at_50kb(tmp_path: Path) -> None:
-    ws = Workspace.create(load_task(make_task(tmp_path)), tmp_path / "runs", SCHEMAS)
+    ws = Workspace.create(AgentTask.from_directory(make_task(tmp_path)), tmp_path / "runs")
     ws.write("wide.txt", ("x" * 1023 + "\n") * 100)
     out, _err = ws.call("read", {"path": "wide.txt"})
     assert out.endswith("[50 more lines in file. Use offset=51 to continue.]")
@@ -473,7 +432,7 @@ def make_changing_task(root: Path) -> Path:
 
 
 def test_a_change_lands_after_the_first_read_so_a_stale_edit_fails(tmp_path: Path) -> None:
-    ws = Workspace.create(load_task(make_changing_task(tmp_path)), tmp_path / "runs", SCHEMAS)
+    ws = Workspace.create(AgentTask.from_directory(make_changing_task(tmp_path)), tmp_path / "runs")
     out, _err = ws.call("read", {"path": "solution.py"})
     assert "double(n)" in out  # the model sees the file as it was
     assert "double(number)" in (ws.root / "solution.py").read_text()  # then the teammate's change lands
@@ -483,7 +442,7 @@ def test_a_change_lands_after_the_first_read_so_a_stale_edit_fails(tmp_path: Pat
 
 
 def test_naming_the_file_in_a_command_also_counts_as_touching_it(tmp_path: Path) -> None:
-    ws = Workspace.create(load_task(make_changing_task(tmp_path)), tmp_path / "runs", SCHEMAS)
+    ws = Workspace.create(AgentTask.from_directory(make_changing_task(tmp_path)), tmp_path / "runs")
     ws.call("bash", {"command": "ls"})
     assert ws.changes_made == []
     out, _err = ws.call("bash", {"command": "cat solution.py"})
@@ -498,15 +457,15 @@ def test_solving_after_a_failure_counts_as_recovered(tmp_path: Path) -> None:
         ModelOutput.for_tool_call("mockllm/model", "write", {"path": "solution.py", "content": SOLVED}),
         ModelOutput.from_content("mockllm/model", "Done."),
     ]
-    value, _run = scored(run_mock(tmp_path, outputs))
-    assert (value["hit_failure"], value["recovered"], value["solved"]) == (1, 1, 1)
+    value, run = scored(run_mock(tmp_path, outputs))
+    assert (run["failed_calls"], value["solved"]) == (1, 1)
 
 
 def test_a_clean_run_has_nothing_to_recover_from(tmp_path: Path) -> None:
     make_task(tmp_path)
     write = ModelOutput.for_tool_call("mockllm/model", "write", {"path": "solution.py", "content": SOLVED})
-    value, _run = scored(run_mock(tmp_path, [write, ModelOutput.from_content("mockllm/model", "Done.")]))
-    assert (value["hit_failure"], value["recovered"]) == (0, 0)
+    value, run = scored(run_mock(tmp_path, [write, ModelOutput.from_content("mockllm/model", "Done.")]))
+    assert (run["failed_calls"], value["solved"]) == (0, 1)
 
 
 def test_commands_never_see_secrets_or_host_uv_settings(tmp_path: Path, monkeypatch) -> None:
@@ -523,9 +482,20 @@ def test_commands_never_see_secrets_or_host_uv_settings(tmp_path: Path, monkeypa
     for name, value in hidden.items():
         monkeypatch.setenv(name, value)
     monkeypatch.setenv("UV_CACHE_DIR", "/kept/cache")
-    ws = Workspace.create(load_task(make_task(tmp_path)), tmp_path / "runs", SCHEMAS)
+    ws = Workspace.create(AgentTask.from_directory(make_task(tmp_path)), tmp_path / "runs")
     out, _err = ws.call("bash", {"command": "env"})
     seen = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
     assert not set(hidden) & set(seen)
     assert not {"hf-secret", "mlflow-secret", "api-secret"} & set(seen.values())
     assert seen["UV_CACHE_DIR"] == "/kept/cache"
+
+
+def test_clip_output_truncates_middle_over_max_output() -> None:
+    """Outputs over MAX_OUTPUT keep head and tail with a cut-character count."""
+    exact = "x" * MAX_OUTPUT
+    assert clip_output(exact) == exact
+
+    head = "A" * (MAX_OUTPUT // 2)
+    tail = "Z" * (MAX_OUTPUT // 2)
+    clipped = clip_output(head + "M" * 500 + tail)
+    assert clipped == f"{head}\n...[500 characters cut]...\n{tail}"

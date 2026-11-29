@@ -38,9 +38,9 @@ def run_inspect_eval(
 ) -> list[EvalLog]:
 
     # Lazy import to allow Unsloth patching of Torch and Transformers
-    from satyrn.trainer.unsloth.eval.inspect_api import InMemoryHuggingFaceAPI
+    from satyrn.trainer.unsloth.eval.inspect_api_tool_calling import ToolCallingHuggingFaceAPI
 
-    api = InMemoryHuggingFaceAPI(model, tokenizer, enable_thinking)
+    api = ToolCallingHuggingFaceAPI(model, tokenizer, enable_thinking)
     with model_in_inference_mode(model):
         log = inspect_ai.eval(
             task,
