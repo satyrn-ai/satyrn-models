@@ -14,20 +14,6 @@ This model was produced with the Satyrn Models Unsloth training pipeline using t
 {% if config_url %}[`{{ config }}`]({{ config_url }}){% else %}`{{ config }}`{% endif %} configuration.
 {% if not rl_enabled %}For this release, the RL dataset stage was disabled (`datasets.rl=null`).
 {% endif %}
-### Training
-
-The full data description and training protocols are available in the
-[repository](https://github.com/satyrn-ai/satyrn-models).
-
-| | Details |
-|---|---|
-| Date | {{ date }} |
-| MLflow run | [View training run]({{ mlflow_run }}) |
-| Hydra config | `{{ config | replace('|', '\\|') }}` |
-| Command-line overrides | {% if overrides %}`{{ overrides | replace('|', '\\|') }}`{% else %}None{% endif %} |
-| Git branch | `{{ branch | replace('|', '\\|') }}` |
-| Git commit | `{{ commit | replace('|', '\\|') }}` |
-
 ### Usage
 
 #### Download the model
@@ -49,6 +35,19 @@ snapshot_download(repo_id={{ repo_id | tojson }})
 {% if is_gguf %}
 This repository contains a GGUF model. Use a GGUF-compatible inference tool such as
 [llama.cpp](https://github.com/ggml-org/llama.cpp) to run it.
+
+```bash
+llama download -hf {{ repo_id }}
+llama cli -hf {{ repo_id }}
+llama serve -hf {{ repo_id }}
+```
+
+Or with [Ollama](https://ollama.com/):
+
+```bash
+ollama pull hf.co/{{ repo_id }}
+ollama run hf.co/{{ repo_id }}
+```
 {% else %}
 #### Run text inference with Transformers
 
@@ -82,6 +81,20 @@ outputs = model.generate(**inputs, max_new_tokens=4096)
 print(tokenizer.decode(outputs[0][inputs["input_ids"].shape[-1]:], skip_special_tokens=True))
 ```
 {% endif %}
+### Training
+
+The full data description and training protocols are available in the
+[repository](https://github.com/satyrn-ai/satyrn-models).
+
+| | Details |
+|---|---|
+| Date | {{ date }} |
+| MLflow run | [View training run]({{ mlflow_run }}) |
+| Hydra config | `{{ config | replace('|', '\\|') }}` |
+| Command-line overrides | {% if overrides %}`{{ overrides | replace('|', '\\|') }}`{% else %}None{% endif %} |
+| Git branch | `{{ branch | replace('|', '\\|') }}` |
+| Git commit | `{{ commit | replace('|', '\\|') }}` |
+
 ### Authors
 
 [Satyrn team](https://satyrn-ai.github.io/team-compass/team/)

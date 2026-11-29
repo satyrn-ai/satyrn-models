@@ -23,7 +23,6 @@ from omegaconf import DictConfig
 from satyrn.trainer.unsloth.config import (
     ExperimentConfig,
     StageName,
-    basename,
     calculate_eval_steps,
     log_config,
     validate_config,
@@ -40,7 +39,7 @@ from satyrn.trainer.unsloth.secrets import load_secrets
 
 if TYPE_CHECKING:
     from torch.nn import Module
-    from transformers import PreTrainedTokenizerBase, ProcessorMixin, Trainer
+    from transformers import PreTrainedTokenizerBase, Trainer
 
 logger = logging.getLogger(__name__)
 logging.getLogger("satyrn").setLevel(logging.INFO)

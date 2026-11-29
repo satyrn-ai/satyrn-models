@@ -14,7 +14,6 @@ import mlflow
 from huggingface_hub import ModelCard
 from hydra.core.hydra_config import HydraConfig
 from jinja2 import Template
-from mlflow.utils.git_utils import get_git_branch, get_git_commit
 from mlflow.utils.mlflow_tags import MLFLOW_GIT_BRANCH, MLFLOW_GIT_COMMIT
 
 if TYPE_CHECKING:
@@ -24,18 +23,6 @@ if TYPE_CHECKING:
     from satyrn.trainer.unsloth.config import ExperimentConfig
 
 logger = logging.getLogger(__name__)
-CARD_START = "<!-- satyrn-training-card:start -->"
-CARD_END = "<!-- satyrn-training-card:end -->"
-
-
-def log_code_version() -> None:
-    """Record the trainer's git revision on the active run before training."""
-    code_dir = str(Path(__file__).resolve().parent)
-    tags = {
-        MLFLOW_GIT_BRANCH: get_git_branch(code_dir),
-        MLFLOW_GIT_COMMIT: get_git_commit(code_dir),
-    }
-    mlflow.set_tags({key: value for key, value in tags.items() if value is not None})
 
 
 def render_model_card(repo_id: str, config: ExperimentConfig, *, is_gguf: bool = False) -> str:
@@ -58,7 +45,7 @@ def render_model_card(repo_id: str, config: ExperimentConfig, *, is_gguf: bool =
         and (Path(__file__).resolve().parents[4] / "configs" / f"{config_name}.yaml").is_file()
     ):
         config_url = (
-            "https://github.com/satyrn-ai/satyrn-models/blob/" f"{commit}/trainer/unsloth/configs/{config_name}.yaml"
+            f"https://github.com/satyrn-ai/satyrn-models/blob/{commit}/trainer/unsloth/configs/{config_name}.yaml"
         )
     today = date.today()
     model_name = repo_id.rpartition("/")[-1]
@@ -84,14 +71,9 @@ def render_model_card(repo_id: str, config: ExperimentConfig, *, is_gguf: bool =
 
 
 def push_model_card(repo_id: str, rendered_card: str) -> None:
-    """Preserve Unsloth's card and replace any previously published Satyrn section."""
+    """Replace Unsloth's card body with the Satyrn card while preserving YAML metadata."""
     card = ModelCard.load(repo_id)
-    section = f"{CARD_START}\n{rendered_card.strip()}\n{CARD_END}"
-    before, marker, after = card.text.partition(CARD_START)
-    if marker and CARD_END in after:
-        card.text = before + section + after.split(CARD_END, 1)[1]
-    else:
-        card.text = f"{card.text.rstrip()}\n\n{section}\n"
+    card.text = f"{rendered_card.strip()}\n"
     card.push_to_hub(repo_id)
 
 

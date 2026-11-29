@@ -45,7 +45,7 @@ def test_publish_both_models_and_preserve_each_card(training_run: None, monkeypa
     model.push_to_hub_gguf.assert_called_once_with("org/model-GGUF", processor, quantization_method="q4_k_m")
     for repo_id, heading, tag in [("org/model", "# Merged", "merged"), ("org/model-GGUF", "# GGUF", "gguf")]:
         content = pushed[repo_id]
-        assert heading in content
+        assert heading not in content
         assert cards[repo_id].data.tags == [tag]
         assert "https://mlflow.example/#/experiments/42/runs/run-123" in content
         assert date.today().isoformat() in content
@@ -65,21 +65,16 @@ def test_publish_both_models_and_preserve_each_card(training_run: None, monkeypa
     assert cards["org/model-GGUF"].data.base_model == "org/model"
 
 
-def test_card_update_replaces_only_satyrn_section(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_card_replaces_text_while_preserving_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
     card = ModelCard("---\nlicense: mit\n---\n# Original\n")
     monkeypatch.setattr(hub.ModelCard, "load", lambda repo_id: card)
     push = Mock()
     monkeypatch.setattr(hub.ModelCard, "push_to_hub", push)
 
     hub.push_model_card("org/model", "Old section")
-    card.text += "\n# Additional content\n"
     hub.push_model_card("org/model", "New section")
 
-    assert card.text.count(hub.CARD_START) == 1
-    assert "Old section" not in card.text
-    assert "New section" in card.text
-    assert "# Original" in card.text
-    assert "# Additional content" in card.text
+    assert card.text == "New section\n"
     assert card.data.license == "mit"
     assert push.call_args_list == [call("org/model"), call("org/model")]
 
