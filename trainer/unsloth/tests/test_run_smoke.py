@@ -64,8 +64,8 @@ def test_model_config_validates(model_name: str) -> None:
 @pytest.mark.parametrize(
     ("overrides", "expected"),
     [
-        ([], {"pre": True, "cpt": False, "sft": True, "rl": True}),
-        (["pre_model_eval=false"], {"pre": False, "cpt": False, "sft": True, "rl": True}),
+        ([], {"pre": True, "cpt": True, "sft": True, "rl": True}),
+        (["pre_model_eval=false"], {"pre": False, "cpt": True, "sft": True, "rl": True}),
         (["eval_stages=[cpt]"], {"pre": False, "cpt": True, "sft": False, "rl": False}),
         (["eval_stages=[]"], {"pre": False, "cpt": False, "sft": False, "rl": False}),
     ],

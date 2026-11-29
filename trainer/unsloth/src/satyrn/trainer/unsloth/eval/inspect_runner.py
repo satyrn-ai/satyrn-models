@@ -34,25 +34,21 @@ def run_eval_suite(
 
     api = ToolCallingHuggingFaceAPI(model, tokenizer, enable_thinking=False)
     eval_model = Model(api, GenerateConfig(max_tokens=4096, max_connections=8))
+    logs = []
     with model_in_inference_mode(model), eval_model:
-        logs = inspect_ai.eval(
-            [humaneval(sandbox="local"), python_eval()],
-            model=eval_model,
-            log_dir=str(log_dir),
-            metadata=metadata,
-            max_samples=8,
-            display="plain",
-        )
-        # 4 samples at a time: no slower than 8 (batches pad to their longest sample), and a lower memory peak
-        agent_logs = inspect_ai.eval(
-            agent_eval(),
-            model=eval_model,
-            log_dir=str(log_dir),
-            metadata=metadata,
-            max_samples=4,
-            display="plain",
-        )
-    return logs + agent_logs
+        # agent_eval uses max_samples=4 for a lower memory peak
+        for tasks, max_samples in (([humaneval(sandbox="local"), python_eval()], 8), (agent_eval(), 4)):
+            logs.extend(
+                inspect_ai.eval(
+                    tasks,
+                    model=eval_model,
+                    log_dir=str(log_dir),
+                    metadata=metadata,
+                    max_samples=max_samples,
+                    display="plain",
+                )
+            )
+    return logs
 
 
 def log_eval_metrics(logs: list[EvalLog], step: int, run_id: str | None = None) -> None:
