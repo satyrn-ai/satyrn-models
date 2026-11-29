@@ -15,7 +15,6 @@ from satyrn.trainer.unsloth.eval.post_training.tuning_run import (
     TuningRun,
     find_run_dir,
     load_run_data,
-    load_scores,
 )
 from satyrn.trainer.unsloth.secrets import load_secrets
 
@@ -41,6 +40,7 @@ def print_run_summary(run: TuningRun) -> None:
         "Best step",
         "HumanEval",
         "PythonEval",
+        "AgentEval",
         "Satyrn Score",
     )
     for column in columns:
@@ -52,6 +52,7 @@ def print_run_summary(run: TuningRun) -> None:
             *[""] * 5,
             percent(run.pre_scores.get("humaneval")),
             percent(run.pre_scores.get("python_eval")),
+            percent(run.pre_scores.get("agent_eval")),
             percent(run.pre_scores.get("satyrn_score")),
         )
 
@@ -76,6 +77,7 @@ def print_run_summary(run: TuningRun) -> None:
             "" if best_step is None else str(best_step),
             percent(best and best.scores["humaneval"]),
             percent(best and best.scores["python_eval"]),
+            percent(best and best.scores.get("agent_eval")),
             percent(best and best.scores["satyrn_score"]),
         )
     Console().print(table)
@@ -126,7 +128,7 @@ def evaluate_checkpoints(run: TuningRun) -> None:
         model.set_adapter("default")
         model.delete_adapter("checkpoint")
 
-        load_scores(run)
+        run.load_scores()
         if not checkpoint.is_evaluated:
             raise click.ClickException(f"Evaluation of {stage.name} step {global_step} did not complete")
         log_eval_metrics(logs, step, mlflow_run.mlflow_run_id)

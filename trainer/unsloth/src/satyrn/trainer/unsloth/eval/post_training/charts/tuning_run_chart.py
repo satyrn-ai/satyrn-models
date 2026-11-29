@@ -27,8 +27,8 @@ def plot_tuning_run(run: TuningRun, path: Path) -> None:
     for stage in run.stages:
         for checkpoint in stage.checkpoints:
             rows.append({"stage": stage.name, **checkpoint.scores, "val_loss": checkpoint.last_logged("eval_loss")})
-    score_columns = ["humaneval", "python_eval", "satyrn_score"]
-    models =pandas.DataFrame(rows, columns=["stage", *score_columns, "val_loss"])
+    score_columns = ["humaneval", "python_eval", "agent_eval", "satyrn_score"]
+    models = pandas.DataFrame(rows, columns=["stage", *score_columns, "val_loss"])
 
     figure = Figure(figsize=(12, 6), facecolor=BACKGROUND)
     score_axis = figure.add_subplot()
@@ -61,7 +61,8 @@ def plot_tuning_run(run: TuningRun, path: Path) -> None:
 
     for column in score_columns:
         scores = models[column].dropna()
-        plot_series(score_axis, scores.index, scores, column)
+        if not scores.empty:
+            plot_series(score_axis, scores.index, scores, column)
 
     # Rail along the bottom: evaluated checkpoints bright, pending ones faint
     is_evaluated = models["satyrn_score"].notna()
