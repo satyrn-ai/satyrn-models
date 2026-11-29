@@ -22,8 +22,8 @@ from satyrn.trainer.unsloth.config import (
     ExperimentConfig,
     StageName,
     calculate_eval_steps,
-    is_evaluated,
     log_config,
+    should_evaluate,
     validate_config,
 )
 from satyrn.trainer.unsloth.dataset_packing import pack_documents
@@ -265,7 +265,7 @@ def main(cfg: DictConfig) -> None:
                 )
                 log_code_version()
 
-                if is_evaluated(config, "pre"):
+                if should_evaluate(config, "pre"):
                     logger.info("Model evaluation before training")
                     evaluate_model("pre", model, tokenizer, config)
 
@@ -296,7 +296,7 @@ def main(cfg: DictConfig) -> None:
                         log_dataset_params(config.datasets.cpt, trainer)
                         trainer.train()
 
-                    if is_evaluated(config, "cpt"):
+                    if should_evaluate(config, "cpt"):
                         logger.info("Model evaluation after Continuous Pre-Training (CPT)")
                         evaluate_model("cpt", model, tokenizer, config)
 
@@ -317,7 +317,7 @@ def main(cfg: DictConfig) -> None:
                         log_dataset_params(config.datasets.sft, trainer)
                         trainer.train()
 
-                    if is_evaluated(config, "sft"):
+                    if should_evaluate(config, "sft"):
                         logger.info("Model evaluation after Supervised Fine-Tuning (SFT)")
                         evaluate_model("sft", model, tokenizer, config)
 
@@ -361,7 +361,7 @@ def main(cfg: DictConfig) -> None:
                         log_dataset_params(config.datasets.rl, trainer)
                         trainer.train()
 
-                    if is_evaluated(config, "rl"):
+                    if should_evaluate(config, "rl"):
                         logger.info("Model evaluation after Reinforcement Learning (RL)")
                         evaluate_model("rl", model, tokenizer, config)
 
