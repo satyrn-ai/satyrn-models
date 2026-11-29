@@ -177,7 +177,8 @@ def evaluate_model(stage_name: StageName, model: Module, tokenizer: PreTrainedTo
     run_inspect_eval(stage_name, model, tokenizer, humaneval(sandbox="local"))
     run_inspect_eval(stage_name, model, tokenizer, python_eval())
     if os.environ.get(TASKS_ENV):
-        run_inspect_eval(stage_name, model, tokenizer, agent_eval())
+        # 4 samples at a time: no slower than 8 (batches pad to their longest sample), and a lower memory peak
+        run_inspect_eval(stage_name, model, tokenizer, agent_eval(), batch_size=4)
 
 
 @hydra.main(config_path=CONFIG_DIR)
