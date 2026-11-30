@@ -35,7 +35,7 @@ datasets:
 cpt:
   eval_batch_size: 1
   num_train_epochs: 1
-  learning_rate: 3e-5
+  learning_rate: 1e-4
   prepack_dataset: true
 
 sft:
@@ -45,4 +45,4 @@ sft:
   eval_steps: null
   gradient_accumulation_steps: 4
   num_train_epochs: 2
-  learning_rate: 1e-4
+  learning_rate: 3e-4
