@@ -19,6 +19,4 @@ def satyrn_models_score(scores: Mapping[str, float]) -> float | None:
     """Return the weighted average of the eval scores, or None when required evals are missing."""
     if {"python_eval", "agent_eval", "humaneval"} <= scores.keys():
         return (2 * scores["python_eval"] + 2 * scores["agent_eval"] + scores["humaneval"]) / 5
-    if {"python_eval", "humaneval"} <= scores.keys():
-        return (2 * scores["python_eval"] + scores["humaneval"]) / 3
     return None
