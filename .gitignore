@@ -2,10 +2,9 @@
 .env
 outputs/
 unsloth_compiled_cache/
-datasets/sources/
-datasets/inputs/
 
-# Dataset generation progress logs
+# Dataset builder artifacts
+datasets/inputs/
 *.progress.jsonl
 
 # Python .gitignore
