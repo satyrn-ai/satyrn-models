@@ -13,7 +13,8 @@ pre_model_eval: false
 
 model:
   peft:
-    r: 64
+    r: 128
+    adapter_scale: 0.95
 
 datasets:
   cpt:
@@ -22,10 +23,12 @@ datasets:
     - datasets/cpt/web.jsonl
     - datasets/cpt/misc.jsonl
   sft:
-    - datasets/python3.14/sft.jsonl
-    - datasets/python3.14/sft-PEP750.jsonl
-    - datasets/python3.15/sft.jsonl
-    - datasets/python3.15/sft2.jsonl
+    - datasets/python3.14/sft4.jsonl
+    - datasets/python3.14/sft4.1.jsonl
+    - datasets/python3.14/sft4.2.jsonl
+    - datasets/python3.15/sft4.jsonl
+    - datasets/python3.15/sft4.1.jsonl
+    - datasets/python3.15/sft4.2.jsonl
     - datasets/python3.14/sft-agentic.jsonl
     - datasets/python3.15/sft-agentic.jsonl
 
