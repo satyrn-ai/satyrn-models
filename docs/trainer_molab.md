@@ -46,7 +46,7 @@ run("git lfs install")
 run("rm -rf satyrn-models")
 GITHUB_TOKEN = os.environ["GITHUB_TOKEN"]
 run(f"git clone https://${GITHUB_TOKEN}@github.com/satyrn-ai/satyrn-models.git")
-run("cd satyrn-models && uv pip install -e trainer/unsloth/")
+run("cd satyrn-models && uv sync --locked")
 run("uv python install 3.13 3.14 3.15")
 run("hf download unsloth/Qwen3.8-27B")
 ```

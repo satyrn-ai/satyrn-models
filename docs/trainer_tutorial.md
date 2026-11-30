@@ -33,7 +33,7 @@ Then install our Unsloth trainer, which provides the `satyrn-unsloth` command.
 ```shell
 git clone -b main https://github.com/satyrn-ai/satyrn-models.git
 cd satyrn-models
-uv pip install -e trainer/unsloth/
+uv sync --locked
 ```
 
 ### Prepare the secrets file

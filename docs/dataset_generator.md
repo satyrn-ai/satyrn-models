@@ -4,9 +4,16 @@ Use the `corpus_builder` package to generate fine-tuning datasets.
 
 ## Install
 
-Install the `satyrn-dataset` command into your environment from the `corpus_builder` package.
+From the repository root, install the workspace with the versions pinned in `uv.lock`.
+This installs `satyrn-dataset` (and the trainer) into `.venv`:
 
-Activate a Python virtual environment and install the package. Use an editable install (`-e`) 
+```sh
+uv sync
+uv run satyrn-dataset --help
+```
+
+To install only the `satyrn-dataset` command into another environment instead,
+activate a Python virtual environment and install the package. Use an editable install (`-e`) 
 if you plan to change the `corpus_builder` code, so edits take effect without reinstalling:
 
 ```sh
