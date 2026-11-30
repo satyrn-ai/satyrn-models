@@ -12,7 +12,7 @@ function GenericValue({ name, value, item }: { name: string; value: unknown; ite
   if (typeof value === "string") {
     if (name === "text") {
       const filename = typeof item.filename === "string" ? item.filename : "";
-      if (filename.endsWith(".md")) return <Markdown source={value} />;
+      if (/\.(md|rst)$/.test(filename)) return <Markdown source={value} />;
       const language = /\.(py|pyi)$/.test(filename) ? "python" : "text";
       return <CodeBlock code={value} language={language} />;
     }

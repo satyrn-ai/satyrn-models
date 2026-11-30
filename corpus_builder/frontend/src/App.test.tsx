@@ -101,6 +101,6 @@ describe("App", () => {
     expect(container.querySelector(".markdown h1")?.textContent).toBe("Title");
 
     fireEvent.click(screen.getByRole("button", { name: /docs\/PEP750\.rst/ }));
-    expect(container.querySelector("code.language-text")?.textContent).toBe("# Raw");
+    expect(container.querySelector(".markdown h1")?.textContent).toBe("Raw");
   });
 });
