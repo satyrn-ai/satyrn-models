@@ -70,3 +70,11 @@ run(f"git clone https://${GITHUB_TOKEN}@github.com/<your-gh-login>/satyrn-models
 
 and work of the branch with a new config. Alternatively, you can also edit the files via the Molab terminal,
 which you can open by toggling the developer panel at the very left bottom.
+
+## Testing a dependency change
+
+[`notebooks/molab_uv_workspace_check.py`](../notebooks/molab_uv_workspace_check.py) is a marimo notebook that
+checks an install from `uv.lock` on Molab. Open it in Molab from GitHub, set the repository and branch to test,
+and follow its steps: it records the environment, runs `uv sync --locked`, checks that the GPU stack imports,
+runs 5-step trainings for Qwen3.8-27B and Mellum2.1, and builds a report to paste into the pull request.
+Steps that download models or train only start when you press their button.
