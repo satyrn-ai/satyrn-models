@@ -18,5 +18,8 @@ This table records the methodology used to generate each dataset: model and prom
 | `python3.14/sft-agentic.jsonl` | 696 | 3.2M | 1.8M | deepseek-v4-flash, deepseek-v4-pro | Using code from [PR #79](https://github.com/satyrn-ai/satyrn-models/pull/79). Tasks written by deepseek-v4-flash and solved by deepseek-v4-pro in the Pi coding agent. C API topics skipped. Rows over 16k tokens or 20 tool calls were removed. |
 | `python3.15/sft-agentic.jsonl` | 873 | 3.8M | 2.0M | deepseek-v4-flash, deepseek-v4-pro | As above. |
 | `Nemotron-SFT-Agentic-v2/sft-search-programming.jsonl` | 112 | 1.1M | 510k | - | Programming/CS subset of Nemotron-SFT-Agentic-v2 search trajectories; see [its README](Nemotron-SFT-Agentic-v2/README.md). |
+| `cpt/web.jsonl` | 1402 | 2.9M | 2.9M | - | Curated Python and Markdown files from web GitHub repositories. |
+| `cpt/datasci.jsonl` | 1208 | 3.2M | 3.2M | - | Curated Python and Markdown files from data science GitHub repositories. |
+| `cpt/misc.jsonl` | 336 | 1.1M | 1.1M | - | Curated Python and Markdown files from CLI, testing, and CPython stdlib repositories. |
 
 [^1]: Tokens the model learns from, counted with the Qwen3.8 tokenizer (`add_special_tokens=False`). They exclude the prompts and tool results.
