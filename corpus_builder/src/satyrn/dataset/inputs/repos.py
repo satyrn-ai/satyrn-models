@@ -128,9 +128,17 @@ class ClonedRepo:
         excluded = path.name in excludes or relative_path in excludes
         return excluded
 
+    def is_included_source(self, file_path: Path, excludes: frozenset[str]) -> bool:
+        """Return True if file_path has a source extension, is not a symlink, and is not excluded."""
+        extensions = {".py", ".pyi", ".md"}
+        return (
+            file_path.suffix in extensions
+            and not file_path.is_symlink()
+            and not self.should_exclude(file_path, excludes)
+        )
+
     def walk_source_files(self, include_path: Path, excludes: frozenset[str]) -> Iterator[Path]:
         """Yield source files under include_path in sorted order."""
-        extensions = {".py", ".pyi", ".md"}
         ignored_directories = {
             ".git",
             "__pycache__",
@@ -149,29 +157,23 @@ class ClonedRepo:
         }
 
         if include_path.is_file():
-            if include_path.suffix in extensions and not self.should_exclude(include_path, excludes):
+            if self.is_included_source(include_path, excludes):
                 yield include_path
             return
 
         for root_path, directory_names, file_names in os.walk(include_path):
             root = Path(root_path)
-            if root.name in {"doc", "docs"} and "en" in directory_names and "en" not in excludes:
-                kept_directories = ["en"]
-            else:
-                kept_directories = [
-                    name
-                    for name in directory_names
-                    if name not in ignored_directories and not self.should_exclude(root / name, excludes)
-                ]
+            kept_directories = [
+                name
+                for name in directory_names
+                if name not in ignored_directories and not self.should_exclude(root / name, excludes)
+            ]
             directory_names[:] = sorted(kept_directories)
 
             for file_name in sorted(file_names):
                 file_path = root / file_name
-                if file_path.suffix not in extensions or file_path.is_symlink():
-                    continue
-                if self.should_exclude(file_path, excludes):
-                    continue
-                yield file_path
+                if self.is_included_source(file_path, excludes):
+                    yield file_path
 
     def prune(self, includes: tuple[str, ...], excludes: frozenset[str]) -> None:
         """Delete files outside the curated include/exclude set while preserving .git."""

@@ -177,6 +177,15 @@ def test_cpt_cli_renders_rst_docs_to_jsonl(tmp_path: Path) -> None:
     assert "Template strings." in rows[0]["text"]
 
 
+def test_walk_source_files_skips_symlink_include(tmp_path: Path) -> None:
+    repo_dir = tmp_path / "repo"
+    repo_dir.mkdir()
+    (tmp_path / "outside.md").write_text("# Secret\n", encoding="utf-8")
+    (repo_dir / "README.md").symlink_to(tmp_path / "outside.md")
+
+    assert list(ClonedRepo(repo_dir).walk_source_files(repo_dir / "README.md", frozenset())) == []
+
+
 def test_collect_doc_changes_cli_requires_conf_py(tmp_path: Path) -> None:
     result = CliRunner().invoke(cli_collect_doc_changes.main, ["3.15", str(tmp_path)])
     assert result.exit_code != 0
