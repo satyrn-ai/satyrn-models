@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import os
 import shutil
 from importlib.metadata import distributions
 from pathlib import Path
@@ -21,15 +20,15 @@ from omegaconf import DictConfig
 from satyrn.trainer.unsloth.config import (
     ExperimentConfig,
     StageName,
-    basename,
     calculate_eval_steps,
-    is_evaluated,
     log_config,
+    should_evaluate,
     validate_config,
 )
 from satyrn.trainer.unsloth.dataset_packing import pack_documents
 from satyrn.trainer.unsloth.eval.inspect_runner import log_eval_metrics, run_eval_suite
 from satyrn.trainer.unsloth.eval.qa import run_eval_qa
+from satyrn.trainer.unsloth.hub import upload_to_hub
 from satyrn.trainer.unsloth.log_capture import tee_output
 from satyrn.trainer.unsloth.repo_sources import load_cpt_dataset, read_rows
 from satyrn.trainer.unsloth.rl.prompt import to_chat_prompt
@@ -38,7 +37,7 @@ from satyrn.trainer.unsloth.secrets import load_secrets
 
 if TYPE_CHECKING:
     from torch.nn import Module
-    from transformers import PreTrainedTokenizerBase, ProcessorMixin, Trainer
+    from transformers import PreTrainedTokenizerBase, Trainer
 
 logger = logging.getLogger(__name__)
 logging.getLogger("satyrn").setLevel(logging.INFO)
@@ -178,19 +177,6 @@ def evaluate_model(
     log_eval_metrics(logs, step=get_args(StageName).index(stage_name))
 
 
-def upload_to_hub(model: Module, processor: ProcessorMixin, config: ExperimentConfig) -> None:
-    """Push the trained model to the Hugging Face Hub."""
-    hub_model_id = config.push_to_hub_path or f"{os.environ['HF_USERNAME']}/{basename(config.model.name)}"
-    gguf_hub_model_id = f"{hub_model_id}-GGUF"
-
-    with rescale_adapter_scale(model, config.model.peft.adapter_scale):
-        logger.info("Pushing merged model to Hugging Face Hub: https://huggingface.co/%s", hub_model_id)
-        model.push_to_hub_merged(hub_model_id, processor, save_method="merged_16bit")
-
-        logger.info("Pushing GGUF model to Hugging Face Hub: https://huggingface.co/%s", gguf_hub_model_id)
-        model.push_to_hub_gguf(gguf_hub_model_id, processor, quantization_method="q4_k_m")
-
-
 @hydra.main(config_path=CONFIG_DIR)
 def main(cfg: DictConfig) -> None:
     if not cfg:
@@ -267,7 +253,7 @@ def main(cfg: DictConfig) -> None:
                 )
                 log_code_version()
 
-                if is_evaluated(config, "pre"):
+                if should_evaluate(config, "pre"):
                     logger.info("Model evaluation before training")
                     evaluate_model("pre", model, tokenizer, config)
 
@@ -298,7 +284,7 @@ def main(cfg: DictConfig) -> None:
                         log_dataset_params(config.datasets.cpt, trainer)
                         trainer.train()
 
-                    if is_evaluated(config, "cpt"):
+                    if should_evaluate(config, "cpt"):
                         logger.info("Model evaluation after Continuous Pre-Training (CPT)")
                         evaluate_model("cpt", model, tokenizer, config)
 
@@ -319,7 +305,7 @@ def main(cfg: DictConfig) -> None:
                         log_dataset_params(config.datasets.sft, trainer)
                         trainer.train()
 
-                    if is_evaluated(config, "sft"):
+                    if should_evaluate(config, "sft"):
                         logger.info("Model evaluation after Supervised Fine-Tuning (SFT)")
                         evaluate_model("sft", model, tokenizer, config)
 
@@ -363,12 +349,13 @@ def main(cfg: DictConfig) -> None:
                         log_dataset_params(config.datasets.rl, trainer)
                         trainer.train()
 
-                    if is_evaluated(config, "rl"):
+                    if should_evaluate(config, "rl"):
                         logger.info("Model evaluation after Reinforcement Learning (RL)")
                         evaluate_model("rl", model, tokenizer, config)
 
                 if config.push_to_hub:
-                    upload_to_hub(model, processor, config)
+                    with rescale_adapter_scale(model, config.model.peft.adapter_scale):
+                        upload_to_hub(model, processor, config)
 
             except Exception:
                 logger.exception("Run failed")

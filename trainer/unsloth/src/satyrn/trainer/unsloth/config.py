@@ -143,7 +143,7 @@ def validate_config(cfg: DictConfig) -> ExperimentConfig:
     return ExperimentConfig.model_validate(OmegaConf.to_container(cfg, resolve=True))
 
 
-def is_evaluated(config: ExperimentConfig, stage: StageName) -> bool:
+def should_evaluate(config: ExperimentConfig, stage: StageName) -> bool:
     """Return whether the eval suite runs after stage; pre_model_eval=false also skips pre."""
     return stage in config.eval_stages and (stage != "pre" or config.pre_model_eval)
 

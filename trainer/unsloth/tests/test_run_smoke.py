@@ -10,7 +10,7 @@ from satyrn.trainer.unsloth.config import (
     ExperimentConfig,
     SftStageConfig,
     calculate_eval_steps,
-    is_evaluated,
+    should_evaluate,
     validate_config,
 )
 from satyrn.trainer.unsloth.run import CONFIG_DIR, main
@@ -70,12 +70,12 @@ def test_model_config_validates(model_name: str) -> None:
         (["eval_stages=[]"], {"pre": False, "cpt": False, "sft": False, "rl": False}),
     ],
 )
-def test_is_evaluated(overrides: list[str], expected: dict[str, bool]) -> None:
+def test_should_evaluate(overrides: list[str], expected: dict[str, bool]) -> None:
     with initialize_config_dir(config_dir=CONFIG_DIR):
         cfg = compose(config_name="experiment/py3.15", overrides=overrides)
 
     config = validate_config(cfg)
-    assert {stage: is_evaluated(config, stage) for stage in expected} == expected
+    assert {stage: should_evaluate(config, stage) for stage in expected} == expected
 
 
 def test_null_eval_steps_validates() -> None:
