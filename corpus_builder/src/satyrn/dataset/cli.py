@@ -6,7 +6,7 @@ import click
 from rich.logging import RichHandler
 
 from satyrn.dataset import agentic_sft, cpt, ideas, rl, sft
-from satyrn.dataset.inputs import collect_doc_changes, download_inputs
+from satyrn.dataset.inputs import cli_collect_doc_changes, cli_download_inputs
 from satyrn.dataset.viewer import app as viewer
 
 handler = RichHandler(show_time=False, show_path=False)
@@ -40,6 +40,6 @@ cli.add_command(sft.main)
 cli.add_command(rl.main)
 cli.add_command(agentic_sft.main)
 cli.add_command(ideas.main)
-cli.add_command(download_inputs.main)
-cli.add_command(collect_doc_changes.main)
+cli.add_command(cli_download_inputs.main)
+cli.add_command(cli_collect_doc_changes.main)
 cli.add_command(viewer.main)

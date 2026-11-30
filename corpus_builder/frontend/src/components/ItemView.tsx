@@ -8,8 +8,14 @@ import { Metadata } from "./Metadata";
 import { Section } from "./Section";
 import { TestCaseCard } from "./TestCaseCard";
 
-function GenericValue({ name, value }: { name: string; value: unknown }) {
+function GenericValue({ name, value, item }: { name: string; value: unknown; item: DatasetItem }) {
   if (typeof value === "string") {
+    if (name === "text") {
+      const filename = typeof item.filename === "string" ? item.filename : "";
+      if (/\.(md|rst)$/.test(filename)) return <Markdown source={value} />;
+      const language = /\.(py|pyi)$/.test(filename) ? "python" : "text";
+      return <CodeBlock code={value} language={language} />;
+    }
     if (isCodeKey(name)) return <CodeBlock code={value} language="python" />;
     if (isPlainTextKey(name)) return <CodeBlock code={value} language="text" />;
     return <Markdown source={value} />;
@@ -68,7 +74,7 @@ export function ItemView({ item }: { item: DatasetItem }) {
 
       {extraFields.map(([key, value]) => (
         <Section key={key} title={humanizeKey(key)}>
-          <GenericValue name={key} value={value} />
+          <GenericValue name={key} value={value} item={item} />
         </Section>
       ))}
     </article>
