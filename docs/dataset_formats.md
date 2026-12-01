@@ -8,10 +8,10 @@ Each file uses one of three schemas:
 - **[SFT](#sft)** — single-turn prompt and completion pairs, with optional reasoning traces
 - **[Agentic SFT](#agentic-sft)** — multi-turn trajectories with tool definitions and tool responses
 
-Any extra metadata fields sit at the top level of each JSON object (there is no nested `metadata` sub-object) and are ignored during training.
+Extra metadata fields are ignored during training.
 
 > [!IMPORTANT]
-> We plan to move datasets from Git LFS in this repo to HuggingFace, and may switch to Parquet when the files get larger.
+> We plan to move datasets from Git LFS in this repo to HuggingFace. We may also switch from JSONL to Parquet when the files get larger.
 
 ## CPT
 
