@@ -27,7 +27,7 @@ Metadata (not used in training):
 
 ```javascript
 {
-  "filename": "whatsnew/3.15.rst"        // Source document or file path
+  "filename": "whatsnew/3.15.rst"        // Source document
 }
 ```
 
@@ -51,10 +51,10 @@ Metadata (not used in training):
 
 ```javascript
 {
-  "filename": "PEP750.rst",              // Source doc filename the idea came from
+  "idea": "...",                         // Generated task idea description
+  "filename": "PEP750.rst",              // Source document filename the idea came from
   "pep": "750",                          // PEP number, if from a PEP doc
   "python_version": "3.15",              // Target Python version
-  "idea": "...",                         // Generated task idea description
   "code": "...",                         // Verified reference Python script
   "test_code": "...",                    // Optional assertion tests run against `code`
   "expected_output": "..."               // Verified stdout/stderr from running `code`
@@ -111,10 +111,10 @@ Metadata (not used in training):
 
 ```javascript
 {
+  "idea": "...",                         // Generated idea the example was based on
   "filename": "PEP750.rst",              // Source doc filename the idea came from
   "pep": "750",                          // PEP number, if from a PEP doc
   "python_version": "3.15",              // Target Python version
-  "idea": "...",                         // Generated idea the example was based on
   "task_file": "app.py",                 // Filename of the solution file in the workspace
   "initial": "...",                      // Starter file content (empty string if none)
   "solution": "...",                     // Reference solution file content
