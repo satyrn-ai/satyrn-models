@@ -36,6 +36,8 @@ cd satyrn-models
 uv sync --locked
 ```
 
+The commands below assume `.venv` is active (`source .venv/bin/activate`). Otherwise, prefix them with `uv run`.
+
 ### Prepare the secrets file
 
 The trainer reads your Hugging Face and MLflow credentials from a `.env` file.
@@ -69,7 +71,7 @@ hf download unsloth/Qwen3.8-27B
 ```
 
 > [!NOTE]
-> The `hf` command comes from the `huggingface-hub` package, which you can install with `pip install huggingface-hub`.
+> The `hf` command comes from the `huggingface-hub` package, which `uv sync` installs into `.venv`.
 > This command is preinstalled on Molab.
 
 ## Fine-tuning

@@ -17,6 +17,16 @@ uv run satyrn-unsloth --help
 
 `--locked` fails instead of re-resolving if `uv.lock` is out of date, so every machine trains with the same versions.
 
+### Changing dependencies
+
+Each package declares its dependencies in its own `pyproject.toml`; `uv.lock` pins them for the whole repository.
+
+- Add a dependency: `uv add --package satyrn-unsloth PACKAGE` (or `--package satyrn-corpus-builder`).
+- Change a pinned version, such as `unsloth` or `torch`: edit the pin in `trainer/unsloth/pyproject.toml`, then run `uv lock`.
+
+Commit `uv.lock` together with the `pyproject.toml` change; CI fails if they don't match. Before merging a change
+to the training stack, check it on a GPU with the Molab notebook (see [trainer_molab.md](trainer_molab.md#testing-a-dependency-change)).
+
 ### MoE models
 
 With Unsloth 2026.11.5, Mellum2.1 needs `UNSLOTH_BLOCK_MOE=outside`. Without it, training runs out of GPU memory at

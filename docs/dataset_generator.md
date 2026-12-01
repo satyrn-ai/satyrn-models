@@ -12,6 +12,8 @@ uv sync
 uv run satyrn-dataset --help
 ```
 
+The commands below assume `.venv` is active (`source .venv/bin/activate`). Otherwise, prefix them with `uv run`.
+
 To install only the `satyrn-dataset` command into another environment instead,
 activate a Python virtual environment and install the package. Use an editable install (`-e`) 
 if you plan to change the `corpus_builder` code, so edits take effect without reinstalling:
