@@ -122,16 +122,27 @@ def plot_tuning_run(run: TuningRun, path: Path) -> None:
             plot_series(score_axis, scores.index, scores, column)
 
     score_axis.scatter(
-        models.index, [0.025] * len(models), marker="|", s=60, color=MUTED,
-        transform=score_axis.get_xaxis_transform(), zorder=2,
+        models.index,
+        [0.025] * len(models),
+        marker="|",
+        s=60,
+        color=MUTED,
+        transform=score_axis.get_xaxis_transform(),
+        zorder=2,
     )
     score_axis.set_ylim(0, 1)
     score_axis.set_xlim(0.0, bounds[-1][2] if bounds else 1.0)
     score_axis.set_xticks([x for x, _ in ticks], [label for _, label in ticks])
     if any(label != "Pre" for _, label in ticks):
         score_axis.annotate(
-            "Epoch", xy=(0.0, 0.0), xycoords="axes fraction", xytext=(-14, -10),
-            textcoords="offset points", ha="right", va="top", color=TEXT,
+            "Epoch",
+            xy=(0.0, 0.0),
+            xycoords="axes fraction",
+            xytext=(-14, -10),
+            textcoords="offset points",
+            ha="right",
+            va="top",
+            color=TEXT,
         )
     score_axis.yaxis.set_major_formatter(PercentFormatter(1.0))
     score_axis.grid(axis="y", color=GRID, linewidth=0.8)
