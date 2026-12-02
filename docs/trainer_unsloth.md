@@ -8,11 +8,24 @@ Prerequisites:
 - make sure you have a Python version matching `>=3.13.9,<3.15`
 - make sure you have an Nvidia driver for CUDA 13, CUDA 12.8 is not supported
 
-Install the `satyrn-unsloth` command into your environment from the `trainer/unsloth` package.
+From the repository root, install the workspace with the versions pinned in `uv.lock`:
 
 ```sh
-uv pip install -e ./trainer/unsloth
+uv sync --locked
+uv run satyrn-unsloth --help
 ```
+
+`--locked` fails instead of re-resolving if `uv.lock` is out of date, so every machine trains with the same versions.
+
+### Changing dependencies
+
+Each package declares its dependencies in its own `pyproject.toml`; `uv.lock` pins them for the whole repository.
+
+- Add a dependency: `uv add --package satyrn-unsloth PACKAGE` (or `--package satyrn-corpus-builder`).
+- Change a pinned version, such as `unsloth` or `torch`: edit the pin in `trainer/unsloth/pyproject.toml`, then run `uv lock`.
+
+Commit `uv.lock` together with the `pyproject.toml` change; CI fails if they don't match. Before merging a change
+to the training stack, check it on a GPU with the Molab notebook (see [trainer_molab.md](trainer_molab.md#testing-a-dependency-change)).
 
 ### MoE models
 
