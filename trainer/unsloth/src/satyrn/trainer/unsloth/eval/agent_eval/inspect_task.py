@@ -237,4 +237,4 @@ def agent_eval(
             metadata = {"expected": agent_task.expected, "category": agent_task.category}
             samples.append(Sample(id=agent_task.name, input=agent_task.contract, metadata=metadata))
     solver = agent_loop(tasks_file, max_turns, loop_repeats)
-    return Task(dataset=MemoryDataset(samples), solver=solver, scorer=agent_behaviour(), token_limit=160 * 1024)
+    return Task(dataset=MemoryDataset(samples), solver=solver, scorer=agent_behaviour(), token_limit=163840)
