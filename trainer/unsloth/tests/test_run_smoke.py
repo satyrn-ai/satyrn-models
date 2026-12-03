@@ -48,6 +48,16 @@ def test_experiment_config_validates(experiment_name: str) -> None:
     assert isinstance(config, ExperimentConfig)
     assert config.run_name
     assert config.model.name
+    assert config.load_checkpoint is None
+
+
+def test_load_checkpoint_override_reaches_experiment_config() -> None:
+    """A load_checkpoint override arrives in the validated experiment config."""
+    with initialize_config_dir(config_dir=CONFIG_DIR):
+        cfg = compose(config_name="experiment/py3.15", overrides=["load_checkpoint=/checkpoints/checkpoint-100"])
+
+    config = validate_config(cfg)
+    assert config.load_checkpoint == "/checkpoints/checkpoint-100"
 
 
 @pytest.mark.parametrize("model_name", MODEL_NAMES)
