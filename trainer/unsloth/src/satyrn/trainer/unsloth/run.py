@@ -189,6 +189,16 @@ def evaluate_model(
     log_eval_metrics(logs, step=get_args(StageName).index(stage_name))
 
 
+def load_adapter_weights(model: Module, checkpoint_dir: str) -> None:
+    """Load the LoRA adapter weights saved in checkpoint_dir into model."""
+    from peft import set_peft_model_state_dict
+    from safetensors.torch import load_file
+
+    adapter_weights_path = Path(checkpoint_dir) / "adapter_model.safetensors"
+    logger.info("Loading adapter weights from %s", adapter_weights_path)
+    set_peft_model_state_dict(model, load_file(adapter_weights_path))
+
+
 @hydra.main(config_path=CONFIG_DIR)
 def main(cfg: DictConfig) -> None:
     if not cfg:
@@ -231,6 +241,8 @@ def main(cfg: DictConfig) -> None:
             use_gradient_checkpointing="unsloth",
             random_state=config.rng_seed,
         )
+        if config.load_checkpoint:
+            load_adapter_weights(model, config.load_checkpoint)
         # logger.info("PEFT model %s", model)
         trainable_params, all_params = model.get_nb_trainable_parameters()
         trainable_percentage = 100 * trainable_params / all_params

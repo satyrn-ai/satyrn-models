@@ -49,6 +49,7 @@ class ExperimentConfig(BaseModel):
 
     push_to_hub: bool
     push_to_hub_path: str | None
+    load_checkpoint: str | None
 
 
 class PeftConfig(BaseModel):
