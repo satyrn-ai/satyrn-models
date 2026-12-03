@@ -10,6 +10,7 @@ eval_stages: [pre, cpt, sft, rl] # stages after which the full eval suite runs; 
 pre_model_eval: true # false skips the pre eval even when pre is in eval_stages
 push_to_hub: false # upload the trained model to Hugging Face
 push_to_hub_path: null # repo id; defaults to $HF_USERNAME/<base model name>
+load_checkpoint: null # path to a saved LoRA checkpoint directory to initialize weights from
 
 model:
 
