@@ -1,6 +1,5 @@
 """Shared building blocks for generated Python datasets."""
 
-import hashlib
 import json
 import re
 import threading
@@ -10,6 +9,8 @@ from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
 import click
+
+from satyrn.dataset.utils.dataset_io import stable_hash
 
 # Kinds of idea that we can generate:
 # - `sft`: self-contained code blocks that demonstrate the described feature
@@ -61,8 +62,7 @@ class Idea:
 
 def idea_hash(idea: Idea) -> str:
     """Return a short hash of the idea."""
-    key = f"{idea.doc_path}|{idea.python_version}|{idea.description}"
-    return hashlib.sha256(key.encode()).hexdigest()[:10]
+    return stable_hash(idea.doc_path, idea.python_version, idea.description)
 
 
 def find_version_check(code: str) -> str | None:
