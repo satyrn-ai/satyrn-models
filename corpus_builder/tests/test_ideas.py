@@ -236,6 +236,28 @@ def test_ideas_command_rejects_non_jsonl_output(tmp_path: Path, monkeypatch: pyt
     assert "Output file must end with .jsonl" in result.output
 
 
+def test_ideas_command_overwrite_and_append(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    doc = tmp_path / "PEP750.rst"
+    doc.write_text("documentation", encoding="utf-8")
+    output = tmp_path / "ideas.jsonl"
+    output.write_text('{"description": "existing"}\n', encoding="utf-8")
+    monkeypatch.setattr(ideas, "get_llm", lambda *args, **kwargs: StubModel({"ideas": ["new"]}))
+
+    append_result = CliRunner().invoke(
+        ideas.main,
+        ["-i", str(doc), "-o", str(output), "--python-version", "3.15", "--kind", "sft", "--append"],
+    )
+    assert append_result.exit_code == 0, append_result.output
+    assert len(output.read_text(encoding="utf-8").splitlines()) == 2
+
+    overwrite_result = CliRunner().invoke(
+        ideas.main,
+        ["-i", str(doc), "-o", str(output), "--python-version", "3.15", "--kind", "sft", "--overwrite"],
+    )
+    assert overwrite_result.exit_code == 0, overwrite_result.output
+    assert len(output.read_text(encoding="utf-8").splitlines()) == 1
+
+
 def test_ideas_command_uses_llm_model_name_environment_override(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -11,6 +11,7 @@ from tqdm import tqdm
 
 from satyrn.dataset.llm.context import Context
 from satyrn.dataset.llm.models import Model, get_llm
+from satyrn.dataset.utils.dataset_io import output_options
 from satyrn.dataset.utils.generation import (
     PYTHON_CODE_RULES,
     SYSTEM_PROMPT,
@@ -21,7 +22,6 @@ from satyrn.dataset.utils.generation import (
     load_ideas,
     output_file_lock,
     pep_identifier,
-    prepare_output_file,
 )
 from satyrn.dataset.utils.preview import print_dataset_line
 from satyrn.dataset.utils.sandbox import Sandbox, get_predecessor_python_version, remove_leftover_containers
@@ -449,14 +449,7 @@ def build_dataset_line(model: Model, idea: Idea, sandbox: Sandbox, predecessor_s
     required=True,
     help="Path to the JSONL file from which the ideas should be loaded.",
 )
-@click.option(
-    "-o",
-    "--output",
-    "output_path",
-    type=click.Path(dir_okay=False, path_type=Path),
-    required=True,
-    help="JSONL file to write the generated dataset to.",
-)
+@output_options
 @click.option("--python-version", required=True, help='Python version the dataset addresses, e.g. "3.15".')
 @click.option("--preview", is_flag=True, default=False, help="Print each dataset line after it is saved.")
 @click.option("--workers", type=click.IntRange(min=1), default=1, help="Number of lines to generate in parallel.")
@@ -474,7 +467,6 @@ def main(
     sandbox = Sandbox(python_version)
     predecessor_sandbox = Sandbox(get_predecessor_python_version(python_version))
 
-    prepare_output_file(output_path)
     ideas = load_ideas(ideas_path, output_path)[:limit]
     logger.info("Loaded %d ideas", len(ideas))
 

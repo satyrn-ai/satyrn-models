@@ -14,6 +14,7 @@ from tqdm import tqdm
 from satyrn.dataset.llm.context import Context
 from satyrn.dataset.llm.models import Model, get_llm
 from satyrn.dataset.pi_harness.harness import File, PiHarness, build_pi_image
+from satyrn.dataset.utils.dataset_io import output_options
 from satyrn.dataset.utils.generation import (
     PYTHON_CODE_RULES,
     SYSTEM_PROMPT,
@@ -24,7 +25,6 @@ from satyrn.dataset.utils.generation import (
     load_ideas,
     output_file_lock,
     pep_identifier,
-    prepare_output_file,
 )
 from satyrn.dataset.utils.preview import print_dataset_line
 from satyrn.dataset.utils.sandbox import Sandbox, get_predecessor_python_version, remove_leftover_containers
@@ -247,14 +247,7 @@ def build_dataset_line(
     required=True,
     help="Path to the JSONL file from which the ideas should be loaded.",
 )
-@click.option(
-    "-o",
-    "--output",
-    "output_path",
-    type=click.Path(dir_okay=False, path_type=Path),
-    required=True,
-    help="JSONL file to write the generated dataset to.",
-)
+@output_options
 @click.option("--python-version", required=True, help='Python version the dataset addresses, e.g. "3.15".')
 @click.option("--agent-model", default="deepseek/deepseek-flash", show_default=True, help="Pi model of the agent.")
 @click.option("--preview", is_flag=True, default=False, help="Print each dataset line after it is saved.")
@@ -275,7 +268,6 @@ def main(
     predecessor_sandbox = Sandbox(get_predecessor_python_version(python_version))
     build_pi_image()
 
-    prepare_output_file(output_path)
     ideas = load_ideas(ideas_path, output_path, "agentic-sft")
     random.shuffle(ideas)
     ideas = ideas[:limit]

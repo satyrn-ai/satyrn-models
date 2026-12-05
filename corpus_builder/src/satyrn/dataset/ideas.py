@@ -13,6 +13,7 @@ from tqdm import tqdm
 from satyrn.dataset.agentic_sft import MIN_INITIAL_FILE_LENGTH
 from satyrn.dataset.llm.context import Context
 from satyrn.dataset.llm.models import Model, SchemaValidationError, get_llm
+from satyrn.dataset.utils.dataset_io import output_options
 from satyrn.dataset.utils.generation import (
     PYTHON_CODE_RULES,
     SYSTEM_PROMPT,
@@ -20,7 +21,6 @@ from satyrn.dataset.utils.generation import (
     Idea,
     IdeaKind,
     append_dataset_line,
-    prepare_output_file,
 )
 from satyrn.dataset.utils.preview import print_ideas
 
@@ -159,14 +159,7 @@ def generate_ideas(model: Model, doc_path: Path, python_version: str, kind: Idea
     required=True,
     help="Directory of source material to draw from, or a single doc file.",
 )
-@click.option(
-    "-o",
-    "--output",
-    "output_path",
-    type=click.Path(dir_okay=False, path_type=Path),
-    required=True,
-    help="JSONL file to write the generated ideas to.",
-)
+@output_options
 @click.option("--python-version", required=True, help='Python version the ideas address, e.g. "3.15".')
 @click.option(
     "--kind",
@@ -187,7 +180,6 @@ def main(
     """Generate ideas for dataset examples."""
     model = get_llm("deepseek", os.environ.get("LLM_MODEL_NAME", "deepseek-v4-flash"))
 
-    prepare_output_file(output_path)
     input_docs = collect_input_docs(input_path)
 
     def process_doc(doc_path: Path) -> None:
