@@ -2,7 +2,6 @@
 
 import json
 import logging
-import os
 from pathlib import Path
 
 import click
@@ -19,10 +18,11 @@ from satyrn.dataset.utils.generation import (
     append_progress,
     find_version_check,
     load_ideas,
+    model_option,
     pep_identifier,
 )
 from satyrn.dataset.utils.preview import print_dataset_line
-from satyrn.dataset.utils.sandbox import Sandbox, get_predecessor_python_version, remove_leftover_containers
+from satyrn.dataset.utils.sandbox import Sandbox, container_cleanup, get_predecessor_python_version
 
 logger = logging.getLogger(__name__)
 
@@ -449,6 +449,7 @@ def build_dataset_line(model: Model, idea: Idea, sandbox: Sandbox, predecessor_s
 )
 @output_options
 @click.option("--python-version", required=True, help='Python version the dataset addresses, e.g. "3.15".')
+@model_option()
 @click.option("--preview", is_flag=True, default=False, help="Print each dataset line after it is saved.")
 @click.option("--workers", type=click.IntRange(min=1), default=1, help="Number of lines to generate in parallel.")
 @click.option("--limit", type=click.IntRange(min=1), default=None, help="Generate only the first N ideas.")
@@ -456,19 +457,20 @@ def main(
     ideas_path: Path,
     output_path: Path,
     python_version: str,
+    model_name: str,
     preview: bool,
     workers: int,
     limit: int | None,
 ) -> None:
     """Generate an SFT dataset for every loaded idea."""
-    model = get_llm("deepseek", os.environ.get("LLM_MODEL_NAME", "deepseek-v4-flash"))
+    model = get_llm("deepseek", model_name)
     sandbox = Sandbox(python_version)
     predecessor_sandbox = Sandbox(get_predecessor_python_version(python_version))
 
     ideas = load_ideas(ideas_path, output_path)[:limit]
     logger.info("Loaded %d ideas", len(ideas))
 
-    try:
+    with container_cleanup():
         for idea, dataset_line in run_parallel(
             ideas, lambda idea: build_dataset_line(model, idea, sandbox, predecessor_sandbox), workers
         ):
@@ -478,7 +480,3 @@ def main(
             append_dataset_line(dataset_line, output_path)
             if preview:
                 print_dataset_line(dataset_line)
-    finally:
-        logger.info("Cleaning up sandbox containers...")
-        removed_count = remove_leftover_containers()
-        logger.info("Removed %d leftover sandbox containers", removed_count)

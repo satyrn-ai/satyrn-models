@@ -1,7 +1,6 @@
 """Generate ideas for dataset examples."""
 
 import logging
-import os
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, get_args
@@ -20,6 +19,7 @@ from satyrn.dataset.utils.generation import (
     Idea,
     IdeaKind,
     append_dataset_line,
+    model_option,
 )
 from satyrn.dataset.utils.preview import print_ideas
 
@@ -166,6 +166,7 @@ def generate_ideas(model: Model, doc_path: Path, python_version: str, kind: Idea
     required=True,
     help="Kind of ideas to generate.",
 )
+@model_option()
 @click.option("--preview", is_flag=True, default=False, help="Print each idea after it is saved.")
 @click.option("--workers", type=click.IntRange(min=1), default=1, help="Number of documents to process in parallel.")
 def main(
@@ -173,11 +174,12 @@ def main(
     output_path: Path,
     python_version: str,
     kind: str,
+    model_name: str,
     preview: bool,
     workers: int,
 ) -> None:
     """Generate ideas for dataset examples."""
-    model = get_llm("deepseek", os.environ.get("LLM_MODEL_NAME", "deepseek-v4-flash"))
+    model = get_llm("deepseek", model_name)
 
     input_docs = collect_input_docs(input_path)
 

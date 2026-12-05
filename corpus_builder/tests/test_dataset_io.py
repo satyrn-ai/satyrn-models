@@ -14,7 +14,8 @@ from satyrn.dataset.utils.dataset_io import (
     stable_hash,
     write_jsonl_file,
 )
-from satyrn.dataset.utils.generation import Idea, idea_hash
+from satyrn.dataset.utils.generation import Idea, idea_hash, model_option
+from satyrn.dataset.utils.sandbox import container_cleanup
 
 
 def test_stable_hash_returns_ten_hex_characters() -> None:
@@ -153,3 +154,40 @@ def test_run_parallel_yields_every_item_with_its_result(workers: int) -> None:
     results = list(run_parallel(items, lambda value: value * 10, workers=workers))
 
     assert sorted(results) == [(number, number * 10) for number in range(6)]
+
+
+def test_container_cleanup_runs_on_normal_exit_and_exception(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = 0
+
+    def fake_remove() -> int:
+        nonlocal calls
+        calls += 1
+        return 2
+
+    monkeypatch.setattr("satyrn.dataset.utils.sandbox.remove_leftover_containers", fake_remove)
+
+    with container_cleanup():
+        pass
+    assert calls == 1
+
+    with pytest.raises(RuntimeError), container_cleanup():
+        raise RuntimeError("boom")
+    assert calls == 2
+
+
+def test_model_option_uses_default_envvar_and_cli_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[str] = []
+
+    @click.command()
+    @model_option("deepseek-v4-pro")
+    def command(model_name: str) -> None:
+        seen.append(model_name)
+
+    monkeypatch.delenv("LLM_MODEL_NAME", raising=False)
+    assert CliRunner().invoke(command, []).exit_code == 0
+
+    monkeypatch.setenv("LLM_MODEL_NAME", "env-model")
+    assert CliRunner().invoke(command, []).exit_code == 0
+
+    assert CliRunner().invoke(command, ["--model", "cli-model"]).exit_code == 0
+    assert seen == ["deepseek-v4-pro", "env-model", "cli-model"]

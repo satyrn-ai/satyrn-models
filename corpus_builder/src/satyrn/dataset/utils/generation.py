@@ -3,7 +3,7 @@
 import json
 import re
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, NamedTuple
@@ -73,6 +73,18 @@ def find_version_check(code: str) -> str | None:
     if version_check.search(code):
         return "Do not check the Python version at runtime. The code must use the feature directly."
     return None
+
+
+def model_option(default: str = "deepseek-v4-flash") -> Callable[..., Any]:
+    """Add --model option backed by LLM_MODEL_NAME."""
+    return click.option(
+        "--model",
+        "model_name",
+        envvar="LLM_MODEL_NAME",
+        default=default,
+        show_default=True,
+        help="DeepSeek model name.",
+    )
 
 
 def pep_identifier(doc_path: Path) -> str | None:
