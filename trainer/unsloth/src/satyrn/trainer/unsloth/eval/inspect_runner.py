@@ -36,8 +36,8 @@ def run_eval_suite(
     eval_model = Model(api, GenerateConfig(max_tokens=4096, max_connections=8))
     logs = []
     with model_in_inference_mode(model), eval_model:
-        # agent_eval uses max_samples=4 for a lower memory peak
-        for tasks, max_samples in (([humaneval(sandbox="local"), python_eval()], 8), (agent_eval(), 4)):
+        # agent_eval uses max_samples=2 for a lower memory peak
+        for tasks, max_samples in (([humaneval(sandbox="local"), python_eval()], 8), (agent_eval(), 2)):
             logs.extend(
                 inspect_ai.eval(
                     tasks,
