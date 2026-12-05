@@ -5,7 +5,13 @@ from pathlib import Path
 import click
 from click.testing import CliRunner
 
-from satyrn.dataset.utils.dataset_io import output_options, stable_hash
+from satyrn.dataset.utils.dataset_io import (
+    DatasetOutput,
+    output_options,
+    read_jsonl_file,
+    stable_hash,
+    write_jsonl_file,
+)
 from satyrn.dataset.utils.generation import Idea, idea_hash
 
 
@@ -39,7 +45,7 @@ def make_output_command(received: list[Path]) -> click.Command:
 
 def test_output_options_overwrite_deletes_output_and_progress(tmp_path: Path) -> None:
     output = tmp_path / "nested" / "out.jsonl"
-    progress = output.with_suffix(".progress.jsonl")
+    progress = output.with_suffix(".progress")
     output.parent.mkdir(parents=True)
     output.write_text('{"old": 1}\n', encoding="utf-8")
     progress.write_text('{"key": "k", "status": "done"}\n', encoding="utf-8")
@@ -55,7 +61,7 @@ def test_output_options_overwrite_deletes_output_and_progress(tmp_path: Path) ->
 
 def test_output_options_append_keeps_existing_files_without_prompt(tmp_path: Path) -> None:
     output = tmp_path / "out.jsonl"
-    progress = output.with_suffix(".progress.jsonl")
+    progress = output.with_suffix(".progress")
     output.write_text('{"old": 1}\n', encoding="utf-8")
     progress.write_text('{"key": "k", "status": "done"}\n', encoding="utf-8")
     received: list[Path] = []
@@ -70,7 +76,7 @@ def test_output_options_append_keeps_existing_files_without_prompt(tmp_path: Pat
 
 def test_output_options_prompts_when_file_exists(tmp_path: Path) -> None:
     output = tmp_path / "out.jsonl"
-    progress = output.with_suffix(".progress.jsonl")
+    progress = output.with_suffix(".progress")
     output.write_text('{"old": 1}\n', encoding="utf-8")
     progress.write_text('{"key": "k", "status": "done"}\n', encoding="utf-8")
     command = make_output_command([])
@@ -104,3 +110,35 @@ def test_output_options_rejects_non_jsonl_and_creates_parent(tmp_path: Path) -> 
     ok_result = CliRunner().invoke(make_output_command([]), ["-o", str(nested)])
     assert ok_result.exit_code == 0, ok_result.output
     assert nested.parent.is_dir()
+
+
+def test_read_and_write_jsonl_file_round_trips_utf8_and_skips_blank_lines(tmp_path: Path) -> None:
+    path = tmp_path / "nested" / "lines.jsonl"
+    write_jsonl_file(path, [{"text": "żółć"}, {"text": "second"}])
+    write_jsonl_file(path, [{"text": "third"}], append=True)
+
+    # Inject a blank line to verify read_jsonl_file skips it.
+    path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    assert list(read_jsonl_file(path)) == [{"text": "żółć"}, {"text": "second"}, {"text": "third"}]
+    assert "żółć" in path.read_text(encoding="utf-8")
+
+    write_jsonl_file(path, [{"text": "replaced"}])
+    assert list(read_jsonl_file(path)) == [{"text": "replaced"}]
+
+
+def test_dataset_output_tracks_done_and_failed_lines(tmp_path: Path) -> None:
+    output_path = tmp_path / "dataset.jsonl"
+    output = DatasetOutput(output_path)
+
+    assert output.skip_ids() == set()
+
+    output.write("id-done", {"prompt": "hi"})
+    output.write("id-failed", None, reason="timeout")
+
+    assert list(read_jsonl_file(output_path)) == [{"prompt": "hi"}]
+    assert list(read_jsonl_file(output_path.with_suffix(".progress"))) == [
+        {"id": "id-done", "status": "done"},
+        {"id": "id-failed", "status": "failed", "reason": "timeout"},
+    ]
+    assert output.skip_ids() == {"id-done", "id-failed"}
+    assert output.skip_ids(retry_failed=True) == {"id-done"}
