@@ -2,17 +2,16 @@
 
 import logging
 import os
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, get_args
 
 import click
-from tqdm import tqdm
 
 from satyrn.dataset.agentic_sft import MIN_INITIAL_FILE_LENGTH
 from satyrn.dataset.llm.context import Context
 from satyrn.dataset.llm.models import Model, SchemaValidationError, get_llm
+from satyrn.dataset.utils.concurrency import run_parallel
 from satyrn.dataset.utils.dataset_io import output_options
 from satyrn.dataset.utils.generation import (
     PYTHON_CODE_RULES,
@@ -182,24 +181,22 @@ def main(
 
     input_docs = collect_input_docs(input_path)
 
-    def process_doc(doc_path: Path) -> None:
-        """Generate and write the ideas for one source document."""
+    def process_doc(doc_path: Path) -> list[Idea]:
+        """Generate and return the ideas for one source document."""
         try:
-            ideas = generate_ideas(model, doc_path, python_version, kind)
+            doc_ideas = generate_ideas(model, doc_path, python_version, kind)
         except SchemaValidationError:
             # After repeated attempts, we did not get a response that satisfied the schema requirements
             logger.warning("Failed to generate schema compliant output for %s", doc_path.name)
-        else:
-            logger.info("Generated %d ideas for %s", len(ideas), doc_path.name)
-            for idea in ideas:
-                idea_dict = asdict(idea)
-                idea_dict.pop("id")
-                idea_dict["doc_path"] = str(doc_path.absolute())
-                append_dataset_line(idea_dict, output_path)
-            if preview:
-                print_ideas(ideas)
+            return []
+        logger.info("Generated %d ideas for %s", len(doc_ideas), doc_path.name)
+        return doc_ideas
 
-    with ThreadPoolExecutor(max_workers=workers) as executor:
-        futures = [executor.submit(process_doc, doc_path) for doc_path in input_docs]
-        for future in tqdm(as_completed(futures), total=len(input_docs), desc="Doc files"):
-            future.result()
+    for doc_path, doc_ideas in run_parallel(input_docs, process_doc, workers):
+        for idea in doc_ideas:
+            idea_dict = asdict(idea)
+            idea_dict.pop("id")
+            idea_dict["doc_path"] = str(doc_path.absolute())
+            append_dataset_line(idea_dict, output_path)
+        if preview and doc_ideas:
+            print_ideas(doc_ideas)

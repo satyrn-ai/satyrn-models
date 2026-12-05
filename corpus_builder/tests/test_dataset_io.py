@@ -3,8 +3,10 @@
 from pathlib import Path
 
 import click
+import pytest
 from click.testing import CliRunner
 
+from satyrn.dataset.utils.concurrency import run_parallel
 from satyrn.dataset.utils.dataset_io import (
     DatasetOutput,
     output_options,
@@ -142,3 +144,12 @@ def test_dataset_output_tracks_done_and_failed_lines(tmp_path: Path) -> None:
     ]
     assert output.skip_ids() == {"id-done", "id-failed"}
     assert output.skip_ids(retry_failed=True) == {"id-done"}
+
+
+@pytest.mark.parametrize("workers", [1, 3])
+def test_run_parallel_yields_every_item_with_its_result(workers: int) -> None:
+    items = (number for number in range(6))
+
+    results = list(run_parallel(items, lambda value: value * 10, workers=workers))
+
+    assert sorted(results) == [(number, number * 10) for number in range(6)]

@@ -3,14 +3,13 @@
 import json
 import logging
 import os
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import click
-from tqdm import tqdm
 
 from satyrn.dataset.llm.context import Context
 from satyrn.dataset.llm.models import Model, get_llm
+from satyrn.dataset.utils.concurrency import run_parallel
 from satyrn.dataset.utils.dataset_io import output_options
 from satyrn.dataset.utils.generation import (
     PYTHON_CODE_RULES,
@@ -20,7 +19,6 @@ from satyrn.dataset.utils.generation import (
     append_progress,
     find_version_check,
     load_ideas,
-    output_file_lock,
     pep_identifier,
 )
 from satyrn.dataset.utils.preview import print_dataset_line
@@ -471,20 +469,15 @@ def main(
     logger.info("Loaded %d ideas", len(ideas))
 
     try:
-        with ThreadPoolExecutor(max_workers=workers) as executor:
-            futures = {
-                executor.submit(build_dataset_line, model, idea, sandbox, predecessor_sandbox): idea for idea in ideas
-            }
-            for future in tqdm(as_completed(futures), total=len(ideas), desc="Ideas"):
-                idea = futures[future]
-                dataset_line = future.result()
-                append_progress(idea, dataset_line, output_path)
-                if dataset_line is None:
-                    continue
-                append_dataset_line(dataset_line, output_path)
-                if preview:
-                    with output_file_lock:
-                        print_dataset_line(dataset_line)
+        for idea, dataset_line in run_parallel(
+            ideas, lambda idea: build_dataset_line(model, idea, sandbox, predecessor_sandbox), workers
+        ):
+            append_progress(idea, dataset_line, output_path)
+            if dataset_line is None:
+                continue
+            append_dataset_line(dataset_line, output_path)
+            if preview:
+                print_dataset_line(dataset_line)
     finally:
         logger.info("Cleaning up sandbox containers...")
         removed_count = remove_leftover_containers()
