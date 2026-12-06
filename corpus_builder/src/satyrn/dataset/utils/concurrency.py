@@ -3,12 +3,8 @@
 import math
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import TypeVar
 
 from tqdm import tqdm
-
-T = TypeVar("T")
-R = TypeVar("R")
 
 
 def split_workers(worker_count: int) -> tuple[int, int]:
@@ -17,7 +13,11 @@ def split_workers(worker_count: int) -> tuple[int, int]:
     return rows, worker_count // rows
 
 
-def run_parallel(items: Iterable[T], work: Callable[[T], R], workers: int) -> Iterator[tuple[T, R]]:
+def run_parallel[Item, Result](
+    items: Iterable[Item],
+    work: Callable[[Item], Result],
+    workers: int,
+) -> Iterator[tuple[Item, Result]]:
     """Yield (item, result) as each work(item) finishes, with a progress bar."""
     item_list = list(items)
     if workers == 1:
