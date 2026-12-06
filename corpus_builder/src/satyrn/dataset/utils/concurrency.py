@@ -1,16 +1,9 @@
 """Helpers for running work in parallel."""
 
-import math
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from tqdm import tqdm
-
-
-def split_workers(worker_count: int) -> tuple[int, int]:
-    """Split worker_count into a near-square (rows, cols) grid, rows * cols <= worker_count."""
-    rows = math.isqrt(worker_count)
-    return rows, worker_count // rows
 
 
 def run_parallel[Item, Result](

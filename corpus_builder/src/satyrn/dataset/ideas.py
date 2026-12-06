@@ -11,14 +11,13 @@ from satyrn.dataset.agentic_sft import MIN_INITIAL_FILE_LENGTH
 from satyrn.dataset.llm.context import Context
 from satyrn.dataset.llm.models import Model, SchemaValidationError, get_llm
 from satyrn.dataset.utils.concurrency import run_parallel
-from satyrn.dataset.utils.dataset_io import output_options
+from satyrn.dataset.utils.dataset_io import output_options, write_jsonl_file
 from satyrn.dataset.utils.generation import (
     PYTHON_CODE_RULES,
     SYSTEM_PROMPT,
     USE_CASE_RULES,
     Idea,
     IdeaKind,
-    append_dataset_line,
     model_option,
 )
 from satyrn.dataset.utils.preview import print_ideas
@@ -195,10 +194,12 @@ def main(
         return doc_ideas
 
     for doc_path, doc_ideas in run_parallel(input_docs, process_doc, workers):
+        lines = []
         for idea in doc_ideas:
             idea_dict = asdict(idea)
-            idea_dict.pop("id")
             idea_dict["doc_path"] = str(doc_path.absolute())
-            append_dataset_line(idea_dict, output_path)
+            lines.append(idea_dict)
+        if lines:
+            write_jsonl_file(output_path, lines, append=True)
         if preview and doc_ideas:
             print_ideas(doc_ideas)

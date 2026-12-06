@@ -13,14 +13,13 @@ from satyrn.dataset.llm.context import Context
 from satyrn.dataset.llm.models import Model, get_llm
 from satyrn.dataset.pi_harness.harness import File, PiHarness, build_pi_image
 from satyrn.dataset.utils.concurrency import run_parallel
-from satyrn.dataset.utils.dataset_io import output_options
+from satyrn.dataset.utils.dataset_io import DatasetOutput, output_options
 from satyrn.dataset.utils.generation import (
     PYTHON_CODE_RULES,
     SYSTEM_PROMPT,
     Idea,
-    append_dataset_line,
-    append_progress,
     find_version_check,
+    idea_hash,
     load_ideas,
     model_option,
     pep_identifier,
@@ -215,10 +214,10 @@ def build_dataset_line(
         prompt, completion = extract_session(payload["messages"], task.prompt)
 
     except ValueError as error:
-        logger.warning("Skipping idea %s: %s", idea.id.hash, error)
+        logger.warning("Skipping idea %s: %s", idea_hash(idea), error)
         return None
     except Exception as error:
-        logger.error("Skipping idea %s: %s", idea.id.hash, error)
+        logger.error("Skipping idea %s: %s", idea_hash(idea), error)
         return None
 
     return {
@@ -269,7 +268,9 @@ def main(
     predecessor_sandbox = Sandbox(get_predecessor_python_version(python_version))
     build_pi_image()
 
-    ideas = load_ideas(ideas_path, output_path, "agentic-sft")
+    output = DatasetOutput(output_path)
+    skip = output.skip_ids()
+    ideas = [idea for idea in load_ideas(ideas_path, "agentic-sft") if idea_hash(idea) not in skip]
     random.shuffle(ideas)
     ideas = ideas[:limit]
     logger.info("Loaded %d ideas", len(ideas))
@@ -278,9 +279,6 @@ def main(
         for idea, dataset_line in run_parallel(
             ideas, lambda idea: build_dataset_line(model, idea, sandbox, predecessor_sandbox, agent_model), workers
         ):
-            append_progress(idea, dataset_line, output_path)
-            if dataset_line is None:
-                continue
-            append_dataset_line(dataset_line, output_path)
-            if preview:
+            output.write(idea_hash(idea), dataset_line)
+            if preview and dataset_line is not None:
                 print_dataset_line(dataset_line)
