@@ -4,6 +4,8 @@ import logging
 import shutil
 import subprocess
 import urllib.request
+from collections.abc import Iterator
+from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 from uuid import uuid4
@@ -115,6 +117,17 @@ def remove_leftover_containers() -> int:
     if container_ids:
         subprocess.run(["docker", "rm", "--force", *container_ids], capture_output=True)
     return len(container_ids)
+
+
+@contextmanager
+def container_cleanup() -> Iterator[None]:
+    """Remove leftover sandbox containers on exit."""
+    try:
+        yield
+    finally:
+        removed_count = remove_leftover_containers()
+        if removed_count:
+            logger.info("Removed %d leftover sandbox containers", removed_count)
 
 
 class Sandbox:
