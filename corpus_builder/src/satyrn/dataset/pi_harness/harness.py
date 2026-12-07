@@ -3,20 +3,13 @@
 import json
 import os
 import shutil
-import subprocess
 import tempfile
 import threading
 from dataclasses import dataclass
 from pathlib import Path
-from uuid import uuid4
 
-from satyrn.dataset.utils.sandbox import (
-    SANDBOX_LABEL_NAME,
-    SANDBOX_RUN_IDENTIFIER,
-    build_docker_image,
-    docker_available,
-    gvisor_available,
-)
+from satyrn.dataset.utils.container import DockerContainer
+from satyrn.dataset.utils.sandbox import build_docker_image, docker_available
 
 PI_PYTHON_VERSION = "3.15"
 PI_IMAGE = f"satyrn-pi-harness:{PI_PYTHON_VERSION}"
@@ -65,31 +58,49 @@ class PiHarness:
             file_path = self.workspace_dir / file.name
             file_path.parent.mkdir(parents=True, exist_ok=True)
             file_path.write_text(file.content)
-        self.container_name = f"satyrn-pi-harness-{uuid4().hex}"
         self.start()
 
     def start(self) -> None:
         """Start Pi in a container."""
-        docker_command = ["docker", "run", "--rm", "--init", "--interactive", "--name", self.container_name]
-        docker_command += ["--label", f"{SANDBOX_LABEL_NAME}={SANDBOX_RUN_IDENTIFIER}"]
-        docker_command += ["--user", f"{os.getuid()}:{os.getgid()}", "--tmpfs", "/home/agent"]
-        docker_command += ["--env", "HOME=/home/agent", "--env", "USER=agent", "--env", "DEEPSEEK_API_KEY"]
-        docker_command += ["--env", f"PI_RENDER_TRIGGER_PROMPT={self.RENDER_TRIGGER_PROMPT}"]
-        docker_command += ["--env", f"PI_PAYLOAD_FILE=/payload/{self.payload_path.name}"]
-        docker_command += ["--workdir", "/workspace", "--volume", f"{self.workspace_dir}:/workspace"]
-        docker_command += ["--volume", f"{self.payload_dir}:/payload"]
-        docker_command += ["--volume", f"{PI_EXTENSION}:/extensions/render-payload.ts:ro"]
-        docker_command += ["--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=100"]
-        docker_command += ["--memory=512m", "--cpus=0.75"]
-        if gvisor_available():
-            docker_command.append("--runtime=runsc")
-        docker_command += [PI_IMAGE, "pi", "--mode", "rpc", "--no-session", "--no-extensions", "--no-skills"]
-        docker_command += ["--no-context-files", "--model", self.model, "--extension", "/extensions/render-payload.ts"]
-        self.process = subprocess.Popen(docker_command, text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.container = DockerContainer(
+            PI_IMAGE,
+            workdir="/workspace",
+            env={
+                "HOME": "/home/agent",
+                "USER": "agent",
+                "DEEPSEEK_API_KEY": None,
+                "PI_RENDER_TRIGGER_PROMPT": self.RENDER_TRIGGER_PROMPT,
+                "PI_PAYLOAD_FILE": f"/payload/{self.payload_path.name}",
+            },
+            volumes={
+                self.workspace_dir: "/workspace",
+                self.payload_dir: "/payload",
+                PI_EXTENSION: "/extensions/render-payload.ts:ro",
+            },
+            gvisor=True,
+            extra_args=["--user", f"{os.getuid()}:{os.getgid()}", "--tmpfs", "/home/agent"],
+        )
+        self.container_name = self.container.name
+        self.container.__enter__()
+        self.process = self.container.popen(
+            [
+                "pi",
+                "--mode",
+                "rpc",
+                "--no-session",
+                "--no-extensions",
+                "--no-skills",
+                "--no-context-files",
+                "--model",
+                self.model,
+                "--extension",
+                "/extensions/render-payload.ts",
+            ]
+        )
 
     def stop(self) -> None:
         """Kill the container and delete its temporary directory."""
-        subprocess.run(["docker", "kill", self.container_name], capture_output=True)
+        self.container.stop()
         shutil.rmtree(self.root_dir, ignore_errors=True)
 
     def send_command(self, command: dict, reply_type: str) -> dict:
