@@ -5,11 +5,11 @@ import os
 import shutil
 import tempfile
 import threading
-from dataclasses import dataclass
 from pathlib import Path
 
+from satyrn.dataset.harness.utils import File, check_prerequisites, write_workspace
 from satyrn.dataset.utils.container import DockerContainer
-from satyrn.dataset.utils.sandbox import build_docker_image, docker_available
+from satyrn.dataset.utils.sandbox import build_docker_image
 
 PI_PYTHON_VERSION = "3.15"
 PI_IMAGE = f"satyrn-pi-harness:{PI_PYTHON_VERSION}"
@@ -20,22 +20,6 @@ PI_EXTENSION = Path(__file__).with_name("render-payload.ts")
 def build_pi_image() -> str:
     """Build and return the Pi image if needed."""
     return build_docker_image(PI_IMAGE, PI_DOCKERFILE, PI_PYTHON_VERSION)
-
-
-def check_prerequisites() -> None:
-    """Raise RuntimeError unless Docker is available and the model provider key is set."""
-    if not docker_available():
-        raise RuntimeError("Docker is not available.")
-    if not os.environ.get("DEEPSEEK_API_KEY"):
-        raise RuntimeError("DEEPSEEK_API_KEY is not set in the environment.")
-
-
-@dataclass
-class File:
-    """A text file."""
-
-    name: str
-    content: str
 
 
 class PiHarness:
@@ -54,10 +38,7 @@ class PiHarness:
         self.payload_path = self.payload_dir / "payload.json"
         self.workspace_dir.mkdir()
         self.payload_dir.mkdir()
-        for file in workspace:
-            file_path = self.workspace_dir / file.name
-            file_path.parent.mkdir(parents=True, exist_ok=True)
-            file_path.write_text(file.content)
+        write_workspace(self.workspace_dir, workspace)
         self.start()
 
     def start(self) -> None:

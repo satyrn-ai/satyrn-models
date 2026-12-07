@@ -8,8 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from satyrn.dataset.pi_harness import harness
-from satyrn.dataset.pi_harness.harness import File, PiHarness
+from satyrn.dataset.harness.pi import harness
+from satyrn.dataset.harness.pi.harness import PiHarness
+from satyrn.dataset.harness.utils import File
 from satyrn.dataset.utils import container as container_module
 
 StartHarness = Callable[..., tuple[PiHarness, tuple[list[str], list[str]]]]

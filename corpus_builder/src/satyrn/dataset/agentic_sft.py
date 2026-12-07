@@ -9,9 +9,10 @@ from pathlib import Path
 
 import click
 
+from satyrn.dataset.harness.pi.harness import PiHarness, build_pi_image
+from satyrn.dataset.harness.utils import File
 from satyrn.dataset.llm.context import Context
 from satyrn.dataset.llm.models import Model, get_llm
-from satyrn.dataset.pi_harness.harness import File, PiHarness, build_pi_image
 from satyrn.dataset.utils.concurrency import run_parallel
 from satyrn.dataset.utils.dataset_io import DatasetOutput, output_options
 from satyrn.dataset.utils.generation import (
