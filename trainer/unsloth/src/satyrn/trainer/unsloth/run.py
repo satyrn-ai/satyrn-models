@@ -19,7 +19,6 @@ import hydra
 import mlflow
 from datasets import Dataset
 from git import Repo
-from hydra.core.hydra_config import HydraConfig
 from mlflow.utils.git_utils import get_git_branch, get_git_commit
 from mlflow.utils.mlflow_tags import MLFLOW_GIT_BRANCH, MLFLOW_GIT_COMMIT, MLFLOW_GIT_DIRTY
 from omegaconf import DictConfig
@@ -60,7 +59,6 @@ class StageJob:
     stage: StageName
     config: ExperimentConfig
     checkpoint: Path | None
-    output_dir: Path
     mlflow_run_id: str
 
 
@@ -95,11 +93,6 @@ def read_rows(paths: str | list[str]) -> list[dict]:
     return rows
 
 
-def get_output_dir() -> Path:
-    """Return the Hydra run directory."""
-    return Path(HydraConfig.get().runtime.output_dir)
-
-
 def load_dataset(paths: str | list[str]) -> Dataset:
     """Read one or more JSONL files into a single dataset."""
     return Dataset.from_list(read_rows(paths))
@@ -128,7 +121,6 @@ def build_trainer(
     tokenizer: PreTrainedTokenizerBase,
     dataset: Dataset,
     cfg: ExperimentConfig,
-    output_dir: Path,
     packing: bool = False,
     packing_strategy: str = "bfd",  # best-fit, decreasing document size order; truncates over max_length
 ) -> SFTTrainer:
@@ -143,7 +135,7 @@ def build_trainer(
         logger.info("Resolved %s eval_steps=%d", name, eval_steps)
 
     checkpoint_steps = stage.checkpoint_steps or eval_steps
-    checkpoint_dir = output_dir / "checkpoints" / name
+    checkpoint_dir = cfg.output_dir / "checkpoints" / name
 
     training_args = SFTConfig(
         output_dir=str(checkpoint_dir),
@@ -221,12 +213,11 @@ def evaluate_model(
     model: Module,
     tokenizer: PreTrainedTokenizerBase,
     config: ExperimentConfig,
-    output_dir: Path,
 ) -> None:
     """Run every eval against the model as it stands after stage_name."""
     with rescale_adapter_scale(model, config.model.peft.adapter_scale):
         run_eval_qa(stage_name, model, tokenizer)
-        logs = run_eval_suite(model, tokenizer, {"stage": stage_name}, output_dir / "evals")
+        logs = run_eval_suite(model, tokenizer, {"stage": stage_name}, config.output_dir / "evals")
     log_eval_metrics(logs, step=get_args(StageName).index(stage_name))
 
 
@@ -299,7 +290,7 @@ def load_model(
     return model, processor, tokenizer
 
 
-def train_cpt(model: Module, tokenizer: PreTrainedTokenizerBase, config: ExperimentConfig, output_dir: Path) -> None:
+def train_cpt(model: Module, tokenizer: PreTrainedTokenizerBase, config: ExperimentConfig) -> None:
     """Run the continued pre-training stage."""
     logger.info("Starting Continuous Pre-Training (CPT) stage")
     dataset = load_dataset(config.datasets.cpt)
@@ -318,7 +309,6 @@ def train_cpt(model: Module, tokenizer: PreTrainedTokenizerBase, config: Experim
         tokenizer,
         dataset,
         config,
-        output_dir,
         packing=packing,
         packing_strategy="bfd_split",  # best-fit, decreasing doc size order; splits over max_length
     )
@@ -329,13 +319,13 @@ def train_cpt(model: Module, tokenizer: PreTrainedTokenizerBase, config: Experim
         trainer.train()
 
 
-def train_sft(model: Module, tokenizer: PreTrainedTokenizerBase, config: ExperimentConfig, output_dir: Path) -> None:
+def train_sft(model: Module, tokenizer: PreTrainedTokenizerBase, config: ExperimentConfig) -> None:
     """Run the supervised fine-tuning stage."""
     logger.info("Starting Supervised Fine-Tuning (SFT) stage")
     rows = read_rows(config.datasets.sft)
     dataset = render_conversations_into_text_field(rows, tokenizer, config.model.enable_thinking)
 
-    trainer = build_trainer("sft", model, tokenizer, dataset, config, output_dir)
+    trainer = build_trainer("sft", model, tokenizer, dataset, config)
     trainer = train_on_responses_only(
         trainer,
         instruction_part=config.model.template.instruction_part,
@@ -348,7 +338,7 @@ def train_sft(model: Module, tokenizer: PreTrainedTokenizerBase, config: Experim
         trainer.train()
 
 
-def train_rl(model: Module, tokenizer: PreTrainedTokenizerBase, config: ExperimentConfig, output_dir: Path) -> None:
+def train_rl(model: Module, tokenizer: PreTrainedTokenizerBase, config: ExperimentConfig) -> None:
     """Run the reinforcement learning stage."""
     logger.info("Starting Reinforcement Learning (RL) stage")
     # SFTTrainer leaves output_router_logits on for MoE models, which breaks generation in GRPO
@@ -357,7 +347,7 @@ def train_rl(model: Module, tokenizer: PreTrainedTokenizerBase, config: Experime
     dataset = dataset.map(to_chat_prompt)
 
     training_args = GRPOConfig(
-        output_dir=str(output_dir / "checkpoints" / "rl"),
+        output_dir=str(config.output_dir / "checkpoints" / "rl"),
         per_device_train_batch_size=config.rl.batch_size,
         gradient_accumulation_steps=config.rl.gradient_accumulation_steps,
         num_generations=config.rl.num_generations,
@@ -393,7 +383,7 @@ def train_rl(model: Module, tokenizer: PreTrainedTokenizerBase, config: Experime
 @contextmanager
 def stage_process_session(job: StageJob) -> Iterator[None]:
     """Capture the output of a stage process in run.log, set up its libraries and join the MLflow run."""
-    with tee_output(job.output_dir / "run.log"):
+    with tee_output(job.config.output_dir / "run.log"):
         logging.basicConfig(level=logging.INFO, format=LOG_FORMAT, stream=sys.stdout, force=True)
         unsloth_init()
         mlflow.enable_system_metrics_logging()
@@ -408,8 +398,8 @@ def train_stage(job: StageJob) -> Path:
     with stage_process_session(job):
         model, _, tokenizer = load_model(job.config, job.checkpoint)
         train = {"cpt": train_cpt, "sft": train_sft, "rl": train_rl}[job.stage]
-        train(model, tokenizer, job.config, job.output_dir)
-    return final_checkpoint(job.output_dir, job.stage)
+        train(model, tokenizer, job.config)
+    return final_checkpoint(job.config.output_dir, job.stage)
 
 
 def evaluate_stage(job: StageJob) -> None:
@@ -417,7 +407,7 @@ def evaluate_stage(job: StageJob) -> None:
     with stage_process_session(job):
         model, _, tokenizer = load_model(job.config, job.checkpoint)
         logger.info("Model evaluation after the %s stage", job.stage)
-        evaluate_model(job.stage, model, tokenizer, job.config, job.output_dir)
+        evaluate_model(job.stage, model, tokenizer, job.config)
 
 
 def upload_stage(job: StageJob) -> None:
@@ -439,7 +429,7 @@ def run_in_child[Argument, Result](task: Callable[[Argument], Result], argument:
 
 def make_stage_job(stage: StageName, config: ExperimentConfig, checkpoint: Path | None) -> StageJob:
     """Describe stage for a child process of the current Hydra run and MLflow run."""
-    return StageJob(stage, config, checkpoint, get_output_dir(), mlflow.active_run().info.run_id)
+    return StageJob(stage, config, checkpoint, mlflow.active_run().info.run_id)
 
 
 def train_stage_in_child(stage: StageName, config: ExperimentConfig, checkpoint: Path | None) -> Path:
@@ -484,13 +474,12 @@ def main(cfg: DictConfig) -> None:
         print("Usage: satyrn-unsloth --config-name experiment/<name>")
         return
 
-    output_dir = get_output_dir()
-    log_path = output_dir / "run.log"
-    evals_dir = output_dir / "evals"
+    config = validate_config(cfg)
+    log_path = config.output_dir / "run.log"
+    evals_dir = config.output_dir / "evals"
     with tee_output(log_path) as log_file:
         load_secrets()
         log_config(cfg)
-        config = validate_config(cfg)
 
         mlflow.enable_system_metrics_logging()
         mlflow.set_tracking_uri(config.mlflow.tracking_uri)
