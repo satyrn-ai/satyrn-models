@@ -17,7 +17,7 @@ import mlflow
 from satyrn.trainer.unsloth.config import ExperimentConfig
 from satyrn.trainer.unsloth.log_capture import tee_output
 
-LOG_FORMAT = "[%(asctime)s][%(name)s][%(levelname)s] - %(message)s"
+LOG_FORMAT = "\n[%(asctime)s][%(name)s][%(levelname)s] - %(message)s"
 
 
 def invoke_pickled(payload: bytes) -> Any:
