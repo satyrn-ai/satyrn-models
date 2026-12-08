@@ -89,9 +89,11 @@ def test_start_runs_pi_in_a_container(start_harness: StartHarness, gvisor: bool)
     assert volumes[:2] == [f"{pi.workspace_dir}:/workspace", f"{pi.payload_dir}:/payload"]
     assert volumes[2].endswith(":/extensions/render-payload.ts:ro")
     assert ("--runtime=runsc" in run_command) == gvisor
+    assert "--cap-drop=ALL" in run_command
     assert harness.PI_IMAGE in run_command
-    assert pi.container_name in run_command
-    assert pi.container_name in exec_command
+    assert pi.container.name.startswith("satyrn-pi-harness-")
+    assert pi.container.name in run_command
+    assert pi.container.name in exec_command
     assert "pi" in exec_command
     assert exec_command[exec_command.index("--model") + 1] == "deepseek/deepseek-flash"
 

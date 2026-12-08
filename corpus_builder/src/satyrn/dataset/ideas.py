@@ -9,7 +9,7 @@ import click
 
 from satyrn.dataset.agentic_sft import MIN_INITIAL_FILE_LENGTH
 from satyrn.dataset.llm.context import Context
-from satyrn.dataset.llm.models import Model, SchemaValidationError, get_llm
+from satyrn.dataset.llm.models import Model, SchemaValidationError, get_llm, model_option
 from satyrn.dataset.utils.concurrency import run_parallel
 from satyrn.dataset.utils.dataset_io import output_options, write_jsonl_file
 from satyrn.dataset.utils.generation import (
@@ -18,7 +18,6 @@ from satyrn.dataset.utils.generation import (
     USE_CASE_RULES,
     Idea,
     IdeaKind,
-    model_option,
 )
 from satyrn.dataset.utils.preview import print_ideas
 

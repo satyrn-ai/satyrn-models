@@ -8,8 +8,7 @@ import threading
 from pathlib import Path
 
 from satyrn.dataset.harness.utils import File, check_prerequisites, write_workspace
-from satyrn.dataset.utils.container import DockerContainer
-from satyrn.dataset.utils.sandbox import build_docker_image
+from satyrn.dataset.utils.container import DockerContainer, build_docker_image
 
 PI_PYTHON_VERSION = "3.15"
 PI_IMAGE = f"satyrn-pi-harness:{PI_PYTHON_VERSION}"
@@ -45,7 +44,7 @@ class PiHarness:
         """Start Pi in a container."""
         self.container = DockerContainer(
             PI_IMAGE,
-            workdir="/workspace",
+            name_prefix="satyrn-pi-harness",
             env={
                 "HOME": "/home/agent",
                 "USER": "agent",
@@ -59,10 +58,9 @@ class PiHarness:
                 PI_EXTENSION: "/extensions/render-payload.ts:ro",
             },
             gvisor=True,
-            extra_args=["--user", f"{os.getuid()}:{os.getgid()}", "--tmpfs", "/home/agent"],
+            extra_args=["--cap-drop=ALL", "--user", f"{os.getuid()}:{os.getgid()}", "--tmpfs", "/home/agent"],
         )
-        self.container_name = self.container.name
-        self.container.__enter__()
+        self.container.start()
         self.process = self.container.popen(
             [
                 "pi",

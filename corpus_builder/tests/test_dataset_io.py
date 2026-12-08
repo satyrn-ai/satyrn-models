@@ -6,7 +6,9 @@ import click
 import pytest
 from click.testing import CliRunner
 
+from satyrn.dataset.llm.models import model_option
 from satyrn.dataset.utils.concurrency import run_parallel
+from satyrn.dataset.utils.container import container_cleanup
 from satyrn.dataset.utils.dataset_io import (
     DatasetOutput,
     output_options,
@@ -14,8 +16,7 @@ from satyrn.dataset.utils.dataset_io import (
     stable_hash,
     write_jsonl_file,
 )
-from satyrn.dataset.utils.generation import Idea, idea_hash, model_option
-from satyrn.dataset.utils.sandbox import container_cleanup
+from satyrn.dataset.utils.generation import Idea, idea_hash
 
 
 def test_stable_hash_returns_ten_hex_characters() -> None:
@@ -164,7 +165,7 @@ def test_container_cleanup_runs_on_normal_exit_and_exception(monkeypatch: pytest
         calls += 1
         return 2
 
-    monkeypatch.setattr("satyrn.dataset.utils.sandbox.remove_leftover_containers", fake_remove)
+    monkeypatch.setattr("satyrn.dataset.utils.container.remove_leftover_containers", fake_remove)
 
     with container_cleanup():
         pass

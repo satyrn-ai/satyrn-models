@@ -1,4 +1,4 @@
-"""Tests for DockerContainer in satyrn.dataset.utils.sandbox."""
+"""Tests for DockerContainer in satyrn.dataset.utils.container."""
 
 import subprocess
 from pathlib import Path
@@ -7,8 +7,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from satyrn.dataset.utils import container as container_module
-from satyrn.dataset.utils.container import DockerContainer
-from satyrn.dataset.utils.sandbox import SANDBOX_LABEL_NAME, SANDBOX_RUN_IDENTIFIER
+from satyrn.dataset.utils.container import SANDBOX_LABEL_NAME, SANDBOX_RUN_IDENTIFIER, DockerContainer
 
 
 def test_docker_container_starts_with_labels_env_volumes_and_stops_on_exit(
@@ -39,7 +38,7 @@ def test_docker_container_starts_with_labels_env_volumes_and_stops_on_exit(
 
     assert len(calls) == 2
     start_cmd, stop_cmd = calls
-    assert start_cmd[:5] == ["docker", "run", "--detach", "--rm", "--init"]
+    assert start_cmd[:5] == ["docker", "run", "--rm", "--detach", "--init"]
     assert f"{SANDBOX_LABEL_NAME}={SANDBOX_RUN_IDENTIFIER}" in start_cmd
     assert "PR_COMMIT_SHA=abc123" in start_cmd
     assert "DEEPSEEK_API_KEY" in start_cmd
@@ -95,3 +94,25 @@ def test_docker_container_exec_popen_and_copy_out(tmp_path: Path, monkeypatch: p
     assert returned == dest
     assert dest.parent.is_dir()
     assert run_calls[1][0] == ["docker", "cp", f"{container.name}:/tmp/pi-sessions/s.jsonl", str(dest)]
+
+
+def test_docker_container_one_shot_run_and_timeout_cleanup(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[list[str]] = []
+
+    def fake_run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        calls.append(command)
+        if command[:2] == ["docker", "run"]:
+            raise subprocess.TimeoutExpired(command, 20)
+        return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(container_module.subprocess, "run", fake_run)
+    monkeypatch.setattr(container_module, "gvisor_available", lambda: False)
+
+    container = DockerContainer("satyrn-test:latest", workdir="/tmp")
+    with pytest.raises(subprocess.TimeoutExpired):
+        container.run(["python3", "-c", "while True: pass"], timeout=20, combine_output=True)
+
+    assert calls[0][:3] == ["docker", "run", "--rm"]
+    assert "--detach" not in calls[0]
+    assert calls[0][-3:] == ["python3", "-c", "while True: pass"]
+    assert calls[1] == ["docker", "rm", "--force", container.name]

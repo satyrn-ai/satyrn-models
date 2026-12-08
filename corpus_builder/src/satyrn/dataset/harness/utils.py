@@ -4,7 +4,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from satyrn.dataset.utils.sandbox import docker_available
+from satyrn.dataset.utils.container import docker_available
 
 
 @dataclass

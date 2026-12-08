@@ -9,8 +9,9 @@ from typing import Self
 import click
 
 from satyrn.dataset.llm.context import Context
-from satyrn.dataset.llm.models import Model, get_llm
+from satyrn.dataset.llm.models import Model, get_llm, model_option
 from satyrn.dataset.utils.concurrency import run_parallel
+from satyrn.dataset.utils.container import container_cleanup
 from satyrn.dataset.utils.dataset_io import DatasetOutput, output_options
 from satyrn.dataset.utils.generation import (
     PYTHON_CODE_RULES,
@@ -18,11 +19,10 @@ from satyrn.dataset.utils.generation import (
     Idea,
     idea_hash,
     load_ideas,
-    model_option,
     pep_identifier,
 )
 from satyrn.dataset.utils.preview import print_dataset_line
-from satyrn.dataset.utils.sandbox import Sandbox, container_cleanup, get_predecessor_python_version
+from satyrn.dataset.utils.sandbox import Sandbox, get_predecessor_python_version
 
 logger = logging.getLogger(__name__)
 

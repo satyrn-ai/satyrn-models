@@ -1,20 +1,121 @@
-"""Detached Docker container context manager."""
+"""Docker container lifecycle, image building, and cleanup helpers."""
 
+import logging
+import shutil
 import subprocess
+import urllib.request
+from collections.abc import Iterator
+from contextlib import contextmanager
+from functools import lru_cache
 from pathlib import Path
 from typing import Self
 from uuid import uuid4
 
-from satyrn.dataset.utils.sandbox import SANDBOX_LABEL_NAME, SANDBOX_RUN_IDENTIFIER, gvisor_available
+logger = logging.getLogger(__name__)
+
+SANDBOX_LABEL_NAME = "satyrn-sandbox"
+SANDBOX_RUN_IDENTIFIER = uuid4().hex
+
+
+@lru_cache
+def docker_available() -> bool:
+    """Return True if Docker is available and running."""
+    if shutil.which("docker") is None:
+        return False
+    return subprocess.run(["docker", "info"], capture_output=True).returncode == 0
+
+
+@lru_cache
+def gvisor_available() -> bool:
+    """Return True if runsc is registered with Docker."""
+    result = subprocess.run(
+        ["docker", "info", "--format", "{{range .Runtimes}}{{.Path}}\n{{end}}"], capture_output=True, text=True
+    )
+    return result.returncode == 0 and "runsc" in result.stdout
+
+
+@lru_cache
+def get_python_docker_image(python_version: str) -> str:
+    """Return the full upstream Python image for python_version."""
+    tag = python_version
+    if tag_exists_on_docker_hub(tag):
+        return f"python:{tag}"
+
+    rc_tag = f"{python_version}-rc"
+    if tag_exists_on_docker_hub(rc_tag):
+        return f"python:{rc_tag}"
+
+    raise ValueError(f"No Docker image found for Python {python_version} (tried {tag} and {rc_tag})")
+
+
+@lru_cache
+def tag_exists_on_docker_hub(tag: str) -> bool:
+    """Return True if library/python:tag exists on Docker Hub."""
+    try:
+        urllib.request.urlopen(f"https://hub.docker.com/v2/repositories/library/python/tags/{tag}")
+        return True
+    except urllib.request.HTTPError as error:
+        if error.code == 404:
+            return False
+        raise
+
+
+def build_docker_image(image: str, dockerfile: Path, python_version: str) -> str:
+    """Build and return image from dockerfile on the python_version base image if needed."""
+    if subprocess.run(["docker", "image", "inspect", image], capture_output=True).returncode == 0:
+        return image
+
+    python_image = get_python_docker_image(python_version)
+    python_image_tag = python_image.removeprefix("python:")
+    subprocess.run(
+        [
+            "docker",
+            "build",
+            "--build-arg",
+            f"PYTHON_IMAGE_TAG={python_image_tag}",
+            "--tag",
+            image,
+            "--file",
+            str(dockerfile),
+            str(dockerfile.parent),
+        ],
+        check=True,
+    )
+    return image
+
+
+def remove_leftover_containers() -> int:
+    """Remove containers this process left running. Return how many were removed."""
+    listing = subprocess.run(
+        ["docker", "ps", "-aq", "--filter", f"label={SANDBOX_LABEL_NAME}={SANDBOX_RUN_IDENTIFIER}"],
+        capture_output=True,
+        text=True,
+    )
+    container_ids = listing.stdout.split()
+    if container_ids:
+        subprocess.run(["docker", "rm", "--force", *container_ids], capture_output=True)
+    return len(container_ids)
+
+
+@contextmanager
+def container_cleanup() -> Iterator[None]:
+    """Remove leftover containers on exit."""
+    try:
+        yield
+    finally:
+        removed_count = remove_leftover_containers()
+        if removed_count:
+            logger.info("Removed %d leftover sandbox containers", removed_count)
 
 
 class DockerContainer:
-    """A detached Docker container cleaned up on exit."""
+    """A Docker container."""
 
     def __init__(
         self,
         image: str,
         *,
+        name_prefix: str = SANDBOX_LABEL_NAME,
         workdir: str = "/workspace",
         env: dict[str, str | None] | None = None,
         volumes: dict[Path, str] | None = None,
@@ -25,7 +126,7 @@ class DockerContainer:
         extra_args: list[str] | None = None,
     ) -> None:
         self.image = image
-        self.name = f"{SANDBOX_LABEL_NAME}-{uuid4().hex[:12]}"
+        self.name = f"{name_prefix}-{uuid4().hex[:12]}"
         self.workdir = workdir
         self.env = env or {}
         self.volumes = volumes or {}
@@ -35,13 +136,13 @@ class DockerContainer:
         self.gvisor = gvisor
         self.extra_args = extra_args or []
 
-    def __enter__(self) -> Self:
+    def run_args(self, *flags: str) -> list[str]:
+        """Return the docker run command prefix."""
         command = [
             "docker",
             "run",
-            "--detach",
             "--rm",
-            "--init",
+            *flags,
             "--log-opt",
             "max-size=10m",
             "--memory",
@@ -66,9 +167,31 @@ class DockerContainer:
             command += ["--env", env_arg]
         for host_path, mount in self.volumes.items():
             command += ["--volume", f"{host_path}:{mount}"]
-        command += [*self.extra_args, self.image, "sleep", "infinity"]
+        command += [*self.extra_args, self.image]
+        return command
+
+    def run(
+        self, command: list[str], timeout: int | None = None, combine_output: bool = False
+    ) -> subprocess.CompletedProcess[str]:
+        """Run command once in a new container."""
+        full_command = self.run_args() + command
+        stderr_target = subprocess.STDOUT if combine_output else subprocess.PIPE
+        try:
+            return subprocess.run(
+                full_command, stdout=subprocess.PIPE, stderr=stderr_target, text=True, timeout=timeout
+            )
+        except subprocess.TimeoutExpired:
+            self.stop()
+            raise
+
+    def start(self) -> Self:
+        """Start the detached container and return self."""
+        command = [*self.run_args("--detach", "--init"), "sleep", "infinity"]
         subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
         return self
+
+    def __enter__(self) -> Self:
+        return self.start()
 
     def __exit__(self, *_: object) -> None:
         self.stop()
