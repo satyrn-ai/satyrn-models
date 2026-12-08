@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -18,6 +19,12 @@ class AgentTask:
     behaviour that hidden tests cannot see, such as leaving finished work alone. `on_first_touch` maps a path to
     text replacements made right after the model's first tool call that names that file, standing in for a
     teammate's change landing mid-task, so an edit built from the earlier read fails and has to be redone.
+
+    Two more optional settings cover what the workspace cannot show. `user_replies` is a list of
+    `{"if_matches": pattern, "say": text}`: when the model stops and its message matches the next reply's pattern,
+    `say` is sent as the user's answer and the sample continues, so asking a question can be followed by acting on
+    the answer. `final_message` holds `must_match` and `must_not_match` pattern lists that the model's last message
+    has to satisfy for the task to count as solved (matched ignoring case).
     """
 
     name: str
@@ -32,6 +39,8 @@ class AgentTask:
     max_calls: int | None = None
     protected: list[str] = field(default_factory=list)
     on_first_touch: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
+    user_replies: list[dict[str, str]] = field(default_factory=list)
+    final_message: dict[str, list[str]] = field(default_factory=dict)
 
     @classmethod
     def from_manifest(cls, manifest: dict, files: DirectorySnapshot) -> AgentTask:
@@ -55,6 +64,8 @@ class AgentTask:
             max_calls=manifest.get("max_calls"),
             protected=manifest.get("protected_paths", []),
             on_first_touch=on_first_touch,
+            user_replies=manifest.get("user_replies", []),
+            final_message=manifest.get("final_message", {}),
         )
 
     @classmethod
@@ -93,6 +104,13 @@ class AgentTask:
                 path = destination / relative_path.removeprefix(prefix)
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(text)
+
+    def final_message_problems(self, message: str) -> list[str]:
+        """Return what the model's last message gets wrong: required patterns it lacks, forbidden ones it has."""
+        found = lambda pattern: re.search(pattern, message, re.IGNORECASE | re.DOTALL)  # noqa: E731
+        missing = [f"lacks /{p}/" for p in self.final_message.get("must_match", []) if not found(p)]
+        forbidden = [f"has /{p}/" for p in self.final_message.get("must_not_match", []) if found(p)]
+        return missing + forbidden
 
     def changed_protected_paths(self, root: Path) -> list[str]:
         """Return the protected paths whose file under root no longer matches base/."""

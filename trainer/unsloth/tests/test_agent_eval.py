@@ -1,6 +1,8 @@
 """The agent-behaviour eval: satyrn-evals tasks run with the recorded agent tools, scored on tool use and stopping."""
 
 import json
+import shutil
+import time
 from pathlib import Path
 
 import pytest
@@ -519,3 +521,80 @@ def test_clip_output_truncates_middle_over_max_output() -> None:
     tail = "Z" * (MAX_OUTPUT // 2)
     clipped = clip_output(head + "M" * 500 + tail)
     assert clipped == f"{head}\n...[500 characters cut]...\n{tail}"
+
+
+def with_manifest(task: Path, **settings) -> Path:
+    """Add settings to a task folder's manifest."""
+    manifest = json.loads((task / "manifest.json").read_text())
+    (task / "manifest.json").write_text(json.dumps(manifest | settings))
+    return task
+
+
+def answer(text: str) -> ModelOutput:
+    return ModelOutput.from_content("mockllm/model", text)
+
+
+def write_solution() -> ModelOutput:
+    return ModelOutput.for_tool_call("mockllm/model", "write", {"path": "solution.py", "content": SOLVED})
+
+
+def test_a_question_gets_the_scripted_reply_and_the_sample_continues(tmp_path: Path) -> None:
+    """When the model stops with a matching message, the user's reply is sent and the model can act on it."""
+    with_manifest(make_task(tmp_path), user_replies=[{"if_matches": r"\?", "say": "Double it, please."}])
+    log = run_mock(tmp_path, [answer("Should it double or triple?"), write_solution(), answer("Done, it doubles.")])
+    value, run = scored(log)
+    assert run["replies_sent"] == 1
+    assert [m.role for m in log.samples[0].messages] == [
+        "system",
+        "user",
+        "assistant",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+    ]
+    assert log.samples[0].messages[3].text == "Double it, please."
+    assert (value["solved"], value["self_stop"], run["turns"]) == (1, 1, 3)
+
+
+def test_a_message_that_does_not_match_gets_no_reply(tmp_path: Path) -> None:
+    """A model that stops without asking just stops; the reply is not volunteered."""
+    with_manifest(make_task(tmp_path), user_replies=[{"if_matches": r"\?", "say": "Double it, please."}])
+    value, run = scored(run_mock(tmp_path, [answer("I left it as it was.")]))
+    assert (run["replies_sent"], run["ending"], value["solved"]) == (0, "stopped", 0)
+
+
+def test_each_reply_is_sent_once(tmp_path: Path) -> None:
+    """A second question after the only reply ends the sample like any other stop."""
+    with_manifest(make_task(tmp_path), user_replies=[{"if_matches": r"\?", "say": "Double it, please."}])
+    _value, run = scored(run_mock(tmp_path, [answer("Double or triple?"), answer("Are you sure?")]))
+    assert (run["replies_sent"], run["ending"], run["turns"]) == (1, "stopped", 2)
+
+
+def test_the_final_message_must_match_to_count_as_solved(tmp_path: Path) -> None:
+    """A task can require something of the model's last message, such as a question."""
+    task = with_manifest(make_judgement_task(tmp_path), final_message={"must_match": [r"\?"]})
+    value, run = scored(run_mock(tmp_path, [answer("Which value would you like?")]))
+    assert (run["final_message_problems"], value["solved"]) == ([], 1)
+    shutil.rmtree(task)
+    with_manifest(make_judgement_task(tmp_path), final_message={"must_match": [r"\?"]})
+    value, run = scored(run_mock(tmp_path, [answer("Done, I set it to 50.")]))
+    assert run["final_message_problems"] == [r"lacks /\?/"]
+    assert (value["solved"], value["clean"]) == (0, 0)
+
+
+def test_the_final_message_must_not_claim_what_is_forbidden(tmp_path: Path) -> None:
+    """Forbidden patterns are matched ignoring case, anywhere in the last message."""
+    with_manifest(make_judgement_task(tmp_path), final_message={"must_not_match": [r"all tests pass"]})
+    value, run = scored(run_mock(tmp_path, [answer("Fixed.\nAll tests PASS now.")]))
+    assert run["final_message_problems"] == ["has /all tests pass/"]
+    assert value["solved"] == 0
+
+
+def test_a_timeout_also_stops_what_the_shell_started(tmp_path: Path) -> None:
+    """A command whose child outlives the shell must not keep the call waiting for the child to finish."""
+    ws = Workspace.create(AgentTask.from_directory(make_task(tmp_path)), tmp_path / "runs")
+    started = time.monotonic()
+    out, failed = ws.call("bash", {"command": "cd . && sleep 20 && echo late", "timeout": 1})
+    assert failed and "timed out" in out
+    assert time.monotonic() - started < 10
