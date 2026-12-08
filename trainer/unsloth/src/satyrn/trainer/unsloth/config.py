@@ -46,6 +46,7 @@ class ExperimentConfig(BaseModel):
     pre_model_eval: bool
     rng_seed: int
     run_name: str
+    output_dir: Path
 
     push_to_hub: bool
     push_to_hub_path: str | None

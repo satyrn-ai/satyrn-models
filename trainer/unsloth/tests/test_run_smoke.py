@@ -38,13 +38,19 @@ def test_config_dir_holds_the_shipped_configs() -> None:
     assert MODEL_NAMES
 
 
+def compose_config(config_name: str, overrides: list[str] | None = None) -> ExperimentConfig:
+    """Compose a Hydra config with a test output_dir and validate it."""
+    all_overrides = list(overrides or [])
+    all_overrides.append("output_dir=/tmp/test-run")
+    with initialize_config_dir(config_dir=CONFIG_DIR):
+        cfg = compose(config_name=config_name, overrides=all_overrides)
+    return validate_config(cfg)
+
+
 @pytest.mark.parametrize("experiment_name", EXPERIMENT_NAMES)
 def test_experiment_config_validates(experiment_name: str) -> None:
     """Compose an experiment config and check it against the schema, without training."""
-    with initialize_config_dir(config_dir=CONFIG_DIR):
-        cfg = compose(config_name=f"experiment/{experiment_name}")
-
-    config = validate_config(cfg)
+    config = compose_config(f"experiment/{experiment_name}")
     assert isinstance(config, ExperimentConfig)
     assert config.run_name
     assert config.model.name
@@ -53,20 +59,14 @@ def test_experiment_config_validates(experiment_name: str) -> None:
 
 def test_load_checkpoint_override_reaches_experiment_config() -> None:
     """A load_checkpoint override arrives in the validated experiment config."""
-    with initialize_config_dir(config_dir=CONFIG_DIR):
-        cfg = compose(config_name="experiment/py3.15", overrides=["load_checkpoint=/checkpoints/checkpoint-100"])
-
-    config = validate_config(cfg)
+    config = compose_config("experiment/py3.15", overrides=["load_checkpoint=/checkpoints/checkpoint-100"])
     assert config.load_checkpoint == "/checkpoints/checkpoint-100"
 
 
 @pytest.mark.parametrize("model_name", MODEL_NAMES)
 def test_model_config_validates(model_name: str) -> None:
     """Compose each model config against an experiment and check it against the schema."""
-    with initialize_config_dir(config_dir=CONFIG_DIR):
-        cfg = compose(config_name="experiment/py3.15", overrides=[f"model={model_name}"])
-
-    config = validate_config(cfg)
+    config = compose_config("experiment/py3.15", overrides=[f"model={model_name}"])
     assert config.model.name
     assert config.model.peft.r > 0
 
@@ -81,19 +81,13 @@ def test_model_config_validates(model_name: str) -> None:
     ],
 )
 def test_should_evaluate(overrides: list[str], expected: dict[str, bool]) -> None:
-    with initialize_config_dir(config_dir=CONFIG_DIR):
-        cfg = compose(config_name="experiment/py3.15", overrides=overrides)
-
-    config = validate_config(cfg)
+    config = compose_config("experiment/py3.15", overrides=overrides)
     assert {stage: should_evaluate(config, stage) for stage in expected} == expected
 
 
 def test_null_eval_steps_validates() -> None:
     """Both CPT and SFT accept eval_steps=null."""
-    with initialize_config_dir(config_dir=CONFIG_DIR):
-        cfg = compose(config_name="experiment/py3.15", overrides=["cpt.eval_steps=null", "sft.eval_steps=null"])
-
-    config = validate_config(cfg)
+    config = compose_config("experiment/py3.15", overrides=["cpt.eval_steps=null", "sft.eval_steps=null"])
     assert config.cpt.eval_steps is None
     assert config.sft.eval_steps is None
 
