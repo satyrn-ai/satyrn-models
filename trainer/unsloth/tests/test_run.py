@@ -6,7 +6,8 @@ import peft
 import pytest
 import safetensors.torch
 
-from satyrn.trainer.unsloth.run import final_checkpoint, load_adapter_weights, run_in_child
+from satyrn.trainer.unsloth.run import latest_checkpoint, load_adapter_weights
+from satyrn.trainer.unsloth.subprocess_runner import subprocess_run
 
 
 def test_load_adapter_weights(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -33,24 +34,33 @@ def test_load_adapter_weights(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -
     assert applied_state_dicts == [(model, adapter_weights)]
 
 
-def test_final_checkpoint_is_the_last_training_step(tmp_path: Path) -> None:
-    """The checkpoint with the highest step number of the stage is returned, not the highest name."""
-    stage_dir = tmp_path / "checkpoints" / "sft"
+def test_latest_checkpoint_is_the_last_training_step(tmp_path: Path) -> None:
+    """The checkpoint with the highest step number is returned, not the highest name."""
     for step in (90, 500, 100):
-        (stage_dir / f"checkpoint-{step}").mkdir(parents=True)
+        (tmp_path / f"checkpoint-{step}").mkdir(parents=True)
 
-    assert final_checkpoint(tmp_path, "sft") == stage_dir / "checkpoint-500"
+    assert latest_checkpoint(tmp_path) == tmp_path / "checkpoint-500"
 
 
-def test_final_checkpoint_without_checkpoints(tmp_path: Path) -> None:
+def test_latest_checkpoint_without_checkpoints(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
-        final_checkpoint(tmp_path, "cpt")
+        latest_checkpoint(tmp_path)
 
 
-def test_run_in_child_returns_the_result() -> None:
-    assert run_in_child(abs, -3) == 3
+@subprocess_run
+def decorated_abs(value: int) -> int:
+    return abs(value)
 
 
-def test_run_in_child_raises_the_error_of_the_child() -> None:
+@subprocess_run
+def decorated_int(text: str) -> int:
+    return int(text)
+
+
+def test_subprocess_run_returns_the_result() -> None:
+    assert decorated_abs(-3) == 3
+
+
+def test_subprocess_run_raises_the_error_of_the_child() -> None:
     with pytest.raises(ValueError, match="invalid literal"):
-        run_in_child(int, "not a number")
+        decorated_int("not a number")
