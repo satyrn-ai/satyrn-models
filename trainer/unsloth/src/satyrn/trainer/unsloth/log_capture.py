@@ -55,7 +55,7 @@ class Tee:
 
 def configure_logging(console_stream: TextIO, log_file: IO[str]) -> None:
     """Configure Rich console logging and plain file logging."""
-    console_handler = RichHandler(console=Console(file=console_stream))
+    console_handler = RichHandler(console=Console(file=console_stream), show_path=False)
     console_handler.setFormatter(logging.Formatter("[%(name)s] %(message)s"))
     file_handler = logging.StreamHandler(log_file)
     file_handler.setFormatter(logging.Formatter("\n[%(asctime)s][%(name)s][%(levelname)s] - %(message)s"))
