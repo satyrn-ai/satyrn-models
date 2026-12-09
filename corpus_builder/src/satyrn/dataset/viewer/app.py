@@ -80,7 +80,7 @@ def create_app(dataset_path: Path) -> Flask:
         requested = request.args.get("file") or dataset_path.name
         if requested not in files:
             abort(404, description=f"Dataset file not found: {requested}")
-        target_path = dataset_path if requested == dataset_path.name else dataset_path.resolve().parent / requested
+        target_path = dataset_path.resolve().parent / requested
         dataset = load_dataset(target_path)
         if dataset.errors:
             logger.warning("Skipped %d malformed line(s)", len(dataset.errors))
