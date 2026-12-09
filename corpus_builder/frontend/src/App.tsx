@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { ItemView } from "./components/ItemView";
-import { Sidebar } from "./components/Sidebar";
+import { useEffect, useState } from "react";
+import { Viewer } from "./components/Viewer";
 import type { DatasetResponse } from "./types";
 
 type LoadState =
@@ -9,13 +8,16 @@ type LoadState =
   | { status: "ready"; dataset: DatasetResponse };
 
 export function App() {
+  const [file, setFile] = useState<string | null>(null);
   const [state, setState] = useState<LoadState>({ status: "loading" });
 
   useEffect(() => {
     let cancelled = false;
+    setState({ status: "loading" });
     (async () => {
       try {
-        const response = await fetch("/api/dataset");
+        const url = file ? `/api/dataset?file=${encodeURIComponent(file)}` : "/api/dataset";
+        const response = await fetch(url);
         if (!response.ok) {
           throw new Error(`Request failed with status ${response.status}`);
         }
@@ -28,7 +30,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [file]);
 
   if (state.status === "loading") {
     return <p className="loading">Loading dataset…</p>;
@@ -36,27 +38,5 @@ export function App() {
   if (state.status === "error") {
     return <p className="error">Failed to load dataset: {state.message}</p>;
   }
-  return <Viewer dataset={state.dataset} />;
-}
-
-function Viewer({ dataset }: { dataset: DatasetResponse }) {
-  const [selected, setSelected] = useState<number | null>(dataset.items.length > 0 ? 0 : null);
-  const contentRef = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    if (contentRef.current) contentRef.current.scrollTop = 0;
-  }, [selected]);
-
-  return (
-    <div className="layout">
-      <Sidebar dataset={dataset} selected={selected} onSelect={setSelected} />
-      <main className="content" ref={contentRef}>
-        {selected === null ? (
-          <p className="empty">The dataset is empty.</p>
-        ) : (
-          <ItemView item={dataset.items[selected]} />
-        )}
-      </main>
-    </div>
-  );
+  return <Viewer key={state.dataset.path} dataset={state.dataset} onSelectFile={setFile} />;
 }

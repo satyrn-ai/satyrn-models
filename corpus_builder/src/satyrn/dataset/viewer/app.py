@@ -15,7 +15,9 @@ from pathlib import Path
 from typing import Any
 
 import click
-from flask import Flask, jsonify, send_from_directory
+from flask import Flask, abort, jsonify, request, send_from_directory
+
+from satyrn.dataset.viewer.utils import list_jsonl_files
 
 logger = logging.getLogger(__name__)
 
@@ -74,13 +76,19 @@ def create_app(dataset_path: Path) -> Flask:
     @app.get("/api/dataset")
     def get_dataset() -> Any:
         """Return the dataset metadata and every row."""
-        dataset = load_dataset(dataset_path)
+        files = list_jsonl_files(dataset_path)
+        requested = request.args.get("file") or dataset_path.name
+        if requested not in files:
+            abort(404, description=f"Dataset file not found: {requested}")
+        target_path = dataset_path if requested == dataset_path.name else dataset_path.resolve().parent / requested
+        dataset = load_dataset(target_path)
         if dataset.errors:
             logger.warning("Skipped %d malformed line(s)", len(dataset.errors))
         return jsonify(
             {
                 "source": dataset.source_name,
                 "path": str(dataset.path),
+                "files": files,
                 "count": len(dataset.items),
                 "errors": dataset.errors,
                 "items": dataset.items,
