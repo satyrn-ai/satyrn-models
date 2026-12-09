@@ -22,11 +22,13 @@ def invoke_pickled(payload: bytes) -> Any:
     return cloudpickle.loads(payload)()
 
 
-def subprocess_run[**P, R](function: Callable[P, R]) -> Callable[P, R]:
+def subprocess_run[**Parameters, ReturnValue](
+    function: Callable[Parameters, ReturnValue],
+) -> Callable[Parameters, ReturnValue]:
     """Run function in a spawned process so its GPU memory is freed on exit."""
 
     @functools.wraps(function)
-    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+    def wrapper(*args: Parameters.args, **kwargs: Parameters.kwargs) -> ReturnValue:
         sys.stdout.flush()
         sys.stderr.flush()
         call = functools.partial(function, *args, **kwargs)
