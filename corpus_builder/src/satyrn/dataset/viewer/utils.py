@@ -1,5 +1,3 @@
-"""Helpers for discovering dataset files in the viewer directory."""
-
 from pathlib import Path
 
 

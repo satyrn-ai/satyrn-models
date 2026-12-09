@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { itemMatches, itemSubtitle, itemTitle } from "../items";
 import type { DatasetResponse } from "../types";
+import { FileIcon } from "./Icons";
 
 interface SidebarProps {
   dataset: DatasetResponse;
@@ -63,19 +64,7 @@ export function Sidebar({ dataset, selected, onSelect, onSelectFile }: SidebarPr
             className={name === dataset.source ? "item-link active" : "item-link"}
             onClick={() => onSelectFile(name)}
           >
-            <svg
-              className="file-icon"
-              width="14"
-              height="14"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.4"
-              aria-hidden="true"
-            >
-              <path d="M4 2h5.5L13 5.5V14H4z" />
-              <path d="M9.5 2v3.5H13" />
-            </svg>
+            <FileIcon className="file-icon" />
             <span className="item-link-title">{name}</span>
           </button>
         ))}
