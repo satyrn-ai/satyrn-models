@@ -49,12 +49,10 @@ CONFIG_DIR = str(Path(__file__).resolve().parents[4] / "configs")
 def unsloth_init() -> None:
     """Initialize unsloth and patch the training libraries."""
     global FastModel, FastVisionModel, GRPOConfig, GRPOTrainer, SFTConfig, SFTTrainer, torch, train_on_responses_only
-    global rescale_adapter_scale
 
     # Unsloth must be imported first to patch transformers, accelerate, etc.
     from unsloth import FastModel, FastVisionModel  # noqa: I001
     from unsloth.chat_templates import train_on_responses_only
-    from peft.helpers import rescale_adapter_scale
     import torch
     from trl import GRPOConfig, GRPOTrainer, SFTConfig, SFTTrainer
 
@@ -160,6 +158,8 @@ def evaluate_model(
     stage_name: StageName, model: Module, tokenizer: PreTrainedTokenizerBase, config: ExperimentConfig
 ) -> None:
     """Run every eval against the model as it stands after stage_name."""
+    from peft.helpers import rescale_adapter_scale
+
     with rescale_adapter_scale(model, config.model.peft.adapter_scale):
         run_eval_qa(stage_name, model, tokenizer)
         logs = run_eval_suite(model, tokenizer, {"stage": stage_name}, config.output_dir / "evals")
@@ -322,6 +322,8 @@ def evaluate_stage(stage: StageName, config: ExperimentConfig, checkpoint: Path 
 @subprocess_run
 def upload_model(config: ExperimentConfig, checkpoint: Path | None, run_id: str, hydra_config: HydraConf) -> None:
     """Upload checkpoint to the Hugging Face Hub in a spawned process."""
+    from peft.helpers import rescale_adapter_scale
+
     with run_context(config, run_id):
         unsloth_init()
         model, processor = load_model(config, checkpoint)
