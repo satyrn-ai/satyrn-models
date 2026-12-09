@@ -20,21 +20,24 @@ Models go through three training stages, building on one another:
 
 ### Install
 
-Clone the repository and install the trainer and dataset builder.
+Clone the repository and install the trainer, the dataset builder and the dev tools (pytest, ruff)
+into `.venv`, with the versions pinned in `uv.lock`.
 
 ```shell
 git clone https://github.com/satyrn-ai/satyrn-models.git
 cd satyrn-models
-uv pip install -e trainer/unsloth/ -e corpus_builder/
+uv sync
 ```
+
+After changing dependencies in any `pyproject.toml`, run `uv lock` and commit the updated `uv.lock`.
 
 ### Training
 
 Run a preconfigured fine-tuning experiment or evaluate saved checkpoints.
 
 ```shell
-satyrn-unsloth --config-name experiment/py3.15-qwen3.8-27b-agentic
-satyrn-model-eval --help
+uv run satyrn-unsloth --config-name experiment/py3.15-qwen3.8-27b-agentic
+uv run satyrn-model-eval --help
 ```
 
 ### Dataset generation
@@ -42,8 +45,8 @@ satyrn-model-eval --help
 Generate synthetic training datasets or inspect them in the browser.
 
 ```shell
-satyrn-dataset --help
-satyrn-dataset viewer datasets/python3.15/sft4.jsonl
+uv run satyrn-dataset --help
+uv run satyrn-dataset viewer datasets/python3.15/sft4.jsonl
 ```
 
 ## Documentation
