@@ -26,9 +26,7 @@ logger = logging.getLogger(__name__)
 MODEL_CARD_DIR = Path(__file__).with_name("model_card")
 
 
-def render_model_card(
-    repo_id: str, config: ExperimentConfig, hydra_config: HydraConf, *, is_gguf: bool = False
-) -> str:
+def render_model_card(repo_id: str, config: ExperimentConfig, hydra_config: HydraConf, *, is_gguf: bool = False) -> str:
     """Render the Satyrn card section from the active training run."""
     run = mlflow.active_run()
     if run is None:
