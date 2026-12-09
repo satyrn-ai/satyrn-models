@@ -5,6 +5,7 @@ from __future__ import annotations
 import functools
 import multiprocessing
 import sys
+import traceback
 from collections.abc import Callable, Iterator
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import contextmanager
@@ -19,7 +20,11 @@ from satyrn.trainer.unsloth.log_capture import tee_output
 
 def invoke_pickled(payload: bytes) -> Any:
     """Deserialize and call a cloudpickled zero-arg callable in the child process."""
-    return cloudpickle.loads(payload)()
+    try:
+        return cloudpickle.loads(payload)()
+    except Exception:
+        traceback.print_exc()
+        raise
 
 
 def subprocess_run[**Parameters, ReturnValue](
@@ -47,5 +52,8 @@ def run_context(config: ExperimentConfig, run_id: str) -> Iterator[None]:
         mlflow.enable_system_metrics_logging()
         mlflow.set_tracking_uri(config.mlflow.tracking_uri)
         mlflow.set_experiment(config.mlflow.experiment_name)
-        with mlflow.start_run(run_id=run_id, log_system_metrics=False):
+        mlflow.start_run(run_id=run_id, log_system_metrics=False)
+        try:
             yield
+        finally:
+            mlflow.end_run(mlflow.get_run(run_id).info.status)
