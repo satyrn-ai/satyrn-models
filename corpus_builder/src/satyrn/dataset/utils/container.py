@@ -170,15 +170,12 @@ class DockerContainer:
         command += [*self.extra_args, self.image]
         return command
 
-    def run(
-        self, command: list[str], timeout: int | None = None, combine_output: bool = False
-    ) -> subprocess.CompletedProcess[str]:
+    def run(self, command: list[str], timeout: int | None = None) -> subprocess.CompletedProcess[str]:
         """Run command once in a new container."""
         full_command = self.run_args() + command
-        stderr_target = subprocess.STDOUT if combine_output else subprocess.PIPE
         try:
             return subprocess.run(
-                full_command, stdout=subprocess.PIPE, stderr=stderr_target, text=True, timeout=timeout
+                full_command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=timeout
             )
         except subprocess.TimeoutExpired:
             self.stop()

@@ -1,11 +1,19 @@
 """Shared building blocks for generated Python datasets."""
 
+import logging
+import random
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from satyrn.dataset.utils.dataset_io import read_jsonl_file, stable_hash
+from satyrn.dataset.utils.concurrency import run_parallel
+from satyrn.dataset.utils.container import container_cleanup
+from satyrn.dataset.utils.dataset_io import DatasetOutput, read_jsonl_file, stable_hash
+from satyrn.dataset.utils.preview import print_dataset_line
+
+logger = logging.getLogger(__name__)
 
 # Kinds of idea that we can generate:
 # - `sft`: self-contained code blocks that demonstrate the described feature
@@ -75,3 +83,30 @@ def load_ideas(input_path: Path, kind: IdeaKind | None = None) -> list[Idea]:
         line["doc_path"] = Path(line["doc_path"])
         ideas.append(Idea(**line))
     return ideas
+
+
+def generate_dataset(
+    ideas_path: Path,
+    output_path: Path,
+    build_line: Callable[[Idea], dict | None],
+    *,
+    workers: int,
+    limit: int | None,
+    preview: bool,
+    kind: IdeaKind | None = None,
+    shuffle: bool = False,
+) -> None:
+    """Load pending ideas, build dataset lines in parallel, and save progress."""
+    output = DatasetOutput(output_path)
+    skip = output.skip_ids()
+    ideas = [idea for idea in load_ideas(ideas_path, kind) if idea_hash(idea) not in skip]
+    if shuffle:
+        random.shuffle(ideas)
+    ideas = ideas[:limit]
+    logger.info("Loaded %d ideas", len(ideas))
+
+    with container_cleanup():
+        for idea, dataset_line in run_parallel(ideas, build_line, workers):
+            output.write(idea_hash(idea), dataset_line)
+            if preview and dataset_line is not None:
+                print_dataset_line(dataset_line)

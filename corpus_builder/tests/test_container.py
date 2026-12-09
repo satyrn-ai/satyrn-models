@@ -110,7 +110,7 @@ def test_docker_container_one_shot_run_and_timeout_cleanup(monkeypatch: pytest.M
 
     container = DockerContainer("satyrn-test:latest", workdir="/tmp")
     with pytest.raises(subprocess.TimeoutExpired):
-        container.run(["python3", "-c", "while True: pass"], timeout=20, combine_output=True)
+        container.run(["python3", "-c", "while True: pass"], timeout=20)
 
     assert calls[0][:3] == ["docker", "run", "--rm"]
     assert "--detach" not in calls[0]

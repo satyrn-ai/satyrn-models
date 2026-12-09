@@ -18,7 +18,10 @@ def run_parallel[Item, Result](
             yield item, work(item)
         return
 
-    with ThreadPoolExecutor(max_workers=workers) as executor:
+    executor = ThreadPoolExecutor(max_workers=workers)
+    try:
         futures = {executor.submit(work, item): item for item in item_list}
         for future in tqdm(as_completed(futures), total=len(item_list)):
             yield futures[future], future.result()
+    finally:
+        executor.shutdown(wait=True, cancel_futures=True)

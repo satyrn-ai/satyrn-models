@@ -43,7 +43,7 @@ def output_options(command: Callable[..., Any]) -> Callable[..., Any]:
         )
         if should_clear:
             output_path.unlink(missing_ok=True)
-            output_path.with_suffix(".progress").unlink(missing_ok=True)
+            DatasetOutput(output_path).progress_path.unlink(missing_ok=True)
         return command(*args, output_path=output_path, **kwargs)
 
     return wrapper

@@ -164,7 +164,7 @@ def generate_ideas(model: Model, doc_path: Path, python_version: str, kind: Idea
     required=True,
     help="Kind of ideas to generate.",
 )
-@model_option()
+@model_option
 @click.option("--preview", is_flag=True, default=False, help="Print each idea after it is saved.")
 @click.option("--workers", type=click.IntRange(min=1), default=1, help="Number of documents to process in parallel.")
 def main(

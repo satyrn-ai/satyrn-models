@@ -180,7 +180,7 @@ def test_model_option_uses_default_envvar_and_cli_override(monkeypatch: pytest.M
     seen: list[str] = []
 
     @click.command()
-    @model_option("deepseek-v4-pro")
+    @model_option
     def command(model_name: str) -> None:
         seen.append(model_name)
 
@@ -191,4 +191,4 @@ def test_model_option_uses_default_envvar_and_cli_override(monkeypatch: pytest.M
     assert CliRunner().invoke(command, []).exit_code == 0
 
     assert CliRunner().invoke(command, ["--model", "cli-model"]).exit_code == 0
-    assert seen == ["deepseek-v4-pro", "env-model", "cli-model"]
+    assert seen == ["deepseek-v4-flash", "env-model", "cli-model"]

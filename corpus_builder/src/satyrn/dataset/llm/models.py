@@ -91,13 +91,13 @@ def get_llm(provider: str, model_name: str) -> Model:
     raise ValueError(f"Unknown provider: {provider}")
 
 
-def model_option(default: str = "deepseek-v4-flash") -> Callable[..., Any]:
+def model_option(command: Callable[..., Any]) -> Callable[..., Any]:
     """Add --model option backed by LLM_MODEL_NAME."""
     return click.option(
         "--model",
         "model_name",
         envvar="LLM_MODEL_NAME",
-        default=default,
+        default="deepseek-v4-flash",
         show_default=True,
         help="DeepSeek model name.",
-    )
+    )(command)

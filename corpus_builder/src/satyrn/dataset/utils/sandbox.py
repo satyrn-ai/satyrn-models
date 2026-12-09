@@ -69,7 +69,7 @@ class Sandbox:
             ],
         )
         try:
-            result = container.run(["python3", "-u", "-c", code], timeout=TIMEOUT_SECONDS, combine_output=True)
+            result = container.run(["python3", "-u", "-c", code], timeout=TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired:
             return f"[did not terminate within {TIMEOUT_SECONDS} seconds]"
         return truncate(result.stdout)

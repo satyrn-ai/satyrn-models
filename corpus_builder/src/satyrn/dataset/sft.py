@@ -8,19 +8,15 @@ import click
 
 from satyrn.dataset.llm.context import Context
 from satyrn.dataset.llm.models import Model, get_llm, model_option
-from satyrn.dataset.utils.concurrency import run_parallel
-from satyrn.dataset.utils.container import container_cleanup
-from satyrn.dataset.utils.dataset_io import DatasetOutput, output_options
+from satyrn.dataset.utils.dataset_io import output_options
 from satyrn.dataset.utils.generation import (
     PYTHON_CODE_RULES,
     SYSTEM_PROMPT,
     Idea,
     find_version_check,
-    idea_hash,
-    load_ideas,
+    generate_dataset,
     pep_identifier,
 )
-from satyrn.dataset.utils.preview import print_dataset_line
 from satyrn.dataset.utils.sandbox import Sandbox, get_predecessor_python_version
 
 logger = logging.getLogger(__name__)
@@ -448,7 +444,7 @@ def build_dataset_line(model: Model, idea: Idea, sandbox: Sandbox, predecessor_s
 )
 @output_options
 @click.option("--python-version", required=True, help='Python version the dataset addresses, e.g. "3.15".')
-@model_option()
+@model_option
 @click.option("--preview", is_flag=True, default=False, help="Print each dataset line after it is saved.")
 @click.option("--workers", type=click.IntRange(min=1), default=1, help="Number of lines to generate in parallel.")
 @click.option("--limit", type=click.IntRange(min=1), default=None, help="Generate only the first N ideas.")
@@ -466,15 +462,11 @@ def main(
     sandbox = Sandbox(python_version)
     predecessor_sandbox = Sandbox(get_predecessor_python_version(python_version))
 
-    output = DatasetOutput(output_path)
-    skip = output.skip_ids()
-    ideas = [idea for idea in load_ideas(ideas_path) if idea_hash(idea) not in skip][:limit]
-    logger.info("Loaded %d ideas", len(ideas))
-
-    with container_cleanup():
-        for idea, dataset_line in run_parallel(
-            ideas, lambda idea: build_dataset_line(model, idea, sandbox, predecessor_sandbox), workers
-        ):
-            output.write(idea_hash(idea), dataset_line)
-            if preview and dataset_line is not None:
-                print_dataset_line(dataset_line)
+    generate_dataset(
+        ideas_path,
+        output_path,
+        lambda idea: build_dataset_line(model, idea, sandbox, predecessor_sandbox),
+        workers=workers,
+        limit=limit,
+        preview=preview,
+    )
