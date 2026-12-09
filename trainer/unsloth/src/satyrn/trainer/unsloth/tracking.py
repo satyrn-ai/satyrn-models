@@ -1,4 +1,4 @@
-"""Experiment tracking helpers for MLflow parameter, version, and dataset logging."""
+"""Experiment tracking helpers for MLflow logging."""
 
 from __future__ import annotations
 

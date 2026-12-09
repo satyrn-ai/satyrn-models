@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import shutil
+import signal
 from pathlib import Path
 from typing import TYPE_CHECKING, get_args
 
@@ -365,6 +366,9 @@ def main(cfg: DictConfig) -> None:
                 if config.push_to_hub:
                     upload_model(config, checkpoint, run_id)
 
+            except KeyboardInterrupt:
+                logger.warning("Interrupt signal received")
+                raise SystemExit(128 + signal.SIGINT) from None
             except Exception:
                 logger.exception("Run failed")
                 raise
