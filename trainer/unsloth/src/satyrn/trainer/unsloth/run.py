@@ -305,8 +305,7 @@ def train_stage(stage: StageName, config: ExperimentConfig, checkpoint: Path | N
             mlflow.set_tag("stage", stage)
             log_dataset_params(dataset_path, trainer)
             trainer.train()
-    stage_dir = config.output_dir / "checkpoints" / stage
-    return latest_checkpoint(stage_dir)
+    return latest_checkpoint(Path(trainer.args.output_dir))
 
 
 @subprocess_run
