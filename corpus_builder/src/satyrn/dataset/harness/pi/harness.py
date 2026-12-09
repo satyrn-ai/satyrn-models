@@ -8,7 +8,7 @@ import threading
 from pathlib import Path
 
 from satyrn.dataset.harness.utils import File, check_prerequisites, write_workspace
-from satyrn.dataset.utils.container import DockerContainer, build_docker_image
+from satyrn.dataset.utils.container import DockerContainer, build_docker_image, gvisor_available
 
 PI_PYTHON_VERSION = "3.15"
 PI_IMAGE = f"satyrn-pi-harness:{PI_PYTHON_VERSION}"
@@ -57,7 +57,7 @@ class PiHarness:
                 self.payload_dir: "/payload",
                 PI_EXTENSION: "/extensions/render-payload.ts:ro",
             },
-            gvisor=True,
+            gvisor=gvisor_available(),
             extra_args=["--cap-drop=ALL", "--user", f"{os.getuid()}:{os.getgid()}", "--tmpfs", "/home/agent"],
         )
         self.container.start()

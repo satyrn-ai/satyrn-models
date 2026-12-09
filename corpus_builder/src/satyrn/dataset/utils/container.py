@@ -159,10 +159,10 @@ class DockerContainer:
             "--workdir",
             self.workdir,
         ]
-        if self.gvisor and gvisor_available():
+        if self.gvisor:
             command.append("--runtime=runsc")
         for key, value in self.env.items():
-            # None passes the variable through from the host without exposing secrets in argv
+            # None passes the variable through from the host
             env_arg = key if value is None else f"{key}={value}"
             command += ["--env", env_arg]
         for host_path, mount in self.volumes.items():

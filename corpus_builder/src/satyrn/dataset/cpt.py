@@ -7,7 +7,7 @@ import click
 from sphinx.application import Sphinx
 
 from satyrn.dataset.inputs.repos import ClonedRepo
-from satyrn.dataset.utils.dataset_io import write_jsonl_file
+from satyrn.dataset.utils.dataset_io import output_options, write_jsonl_file
 
 
 def render_markdown(input_dir: Path, output_dir: Path) -> None:
@@ -74,19 +74,9 @@ def build_doc_rows(input_dir: Path) -> list[dict[str, str]]:
     required=True,
     help="Directory of .rst docs or cloned repositories to draw from.",
 )
-@click.option(
-    "-o",
-    "--output",
-    "output_path",
-    type=click.Path(dir_okay=False, path_type=Path),
-    required=True,
-    help="JSONL file to write the generated dataset to.",
-)
+@output_options
 def main(input_dir: Path, output_path: Path) -> None:
     """Generate a Continued Pretraining (CPT) dataset."""
-    if output_path.suffix != ".jsonl":
-        raise click.BadParameter("Output file must end with .jsonl")
-
     repositories = ClonedRepo.discover(input_dir)
     rows = build_repo_rows(repositories) if repositories else build_doc_rows(input_dir)
 

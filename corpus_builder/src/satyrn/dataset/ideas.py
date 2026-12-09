@@ -199,6 +199,6 @@ def main(
             idea_dict["doc_path"] = str(doc_path.absolute())
             lines.append(idea_dict)
         if lines:
-            write_jsonl_file(output_path, lines, append=True)
+            write_jsonl_file(output_path, lines)
         if preview and doc_ideas:
             print_ideas(doc_ideas)

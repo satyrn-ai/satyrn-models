@@ -119,14 +119,14 @@ def test_output_options_rejects_non_jsonl_and_creates_parent(tmp_path: Path) -> 
 def test_read_and_write_jsonl_file_round_trips_utf8_and_skips_blank_lines(tmp_path: Path) -> None:
     path = tmp_path / "nested" / "lines.jsonl"
     write_jsonl_file(path, [{"text": "żółć"}, {"text": "second"}])
-    write_jsonl_file(path, [{"text": "third"}], append=True)
+    write_jsonl_file(path, [{"text": "third"}])
 
     # Inject a blank line to verify read_jsonl_file skips it.
     path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
     assert list(read_jsonl_file(path)) == [{"text": "żółć"}, {"text": "second"}, {"text": "third"}]
     assert "żółć" in path.read_text(encoding="utf-8")
 
-    write_jsonl_file(path, [{"text": "replaced"}])
+    write_jsonl_file(path, [{"text": "replaced"}], append=False)
     assert list(read_jsonl_file(path)) == [{"text": "replaced"}]
 
 

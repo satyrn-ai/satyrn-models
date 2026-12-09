@@ -57,7 +57,7 @@ def read_jsonl_file(input_path: Path) -> Iterator[dict[str, Any]]:
                 yield json.loads(line)
 
 
-def write_jsonl_file(output_path: Path, lines: Iterable[dict[str, Any]], append: bool = False) -> None:
+def write_jsonl_file(output_path: Path, lines: Iterable[dict[str, Any]], append: bool = True) -> None:
     """Write JSON lines to output_path."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
     mode = "a" if append else "w"
@@ -86,10 +86,10 @@ class DatasetOutput:
     def write(self, line_id: str, dataset_line: dict | None, reason: str | None = None) -> None:
         """Record line_id as done or failed, and append dataset_line when present."""
         if dataset_line is not None:
-            write_jsonl_file(self.output_path, [dataset_line], append=True)
+            write_jsonl_file(self.output_path, [dataset_line])
             progress_line: dict[str, Any] = {"id": line_id, "status": "done"}
         else:
             progress_line = {"id": line_id, "status": "failed"}
             if reason is not None:
                 progress_line["reason"] = reason
-        write_jsonl_file(self.progress_path, [progress_line], append=True)
+        write_jsonl_file(self.progress_path, [progress_line])

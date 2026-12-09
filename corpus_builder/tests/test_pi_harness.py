@@ -58,7 +58,7 @@ def start_harness(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> StartHarne
             popen_commands.append(command)
             return FakeProcess(stdout_lines)
 
-        monkeypatch.setattr(container_module, "gvisor_available", lambda: gvisor)
+        monkeypatch.setattr(harness, "gvisor_available", lambda: gvisor)
         monkeypatch.setattr(container_module.subprocess, "run", fake_run)
         monkeypatch.setattr(container_module.subprocess, "Popen", fake_popen)
         return PiHarness("deepseek/deepseek-flash", workspace or []), (run_commands[0], popen_commands[0])
