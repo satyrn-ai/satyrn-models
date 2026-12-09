@@ -205,6 +205,26 @@ def test_loop_repeats_is_configurable(tmp_path: Path) -> None:
     assert (run["ending"], run["turns"]) == ("looped", 2)
 
 
+def test_a_sample_over_its_token_budget_is_still_scored(tmp_path: Path) -> None:
+    """A sample that spends its token budget is cut off, and the run it got through is still recorded and graded."""
+    make_task(tmp_path)
+    task = agent_eval(tasks_file=write_tasks_file(tmp_path), max_turns=10)
+    task.token_limit = 100
+    model = get_model("mockllm/model", custom_outputs=[read_call() for _ in range(10)])
+    [log] = inspect_eval(task, model=model, display="none", log_dir=str(tmp_path.parent / "logs"))
+    assert log.status == "success"
+    assert log.samples[0].limit.type == "token"
+    value, run = scored(log)
+    assert run["ending"] == "turn_cap"
+    assert value["self_stop"] == 0
+
+
+def test_each_sample_has_a_token_budget(tmp_path: Path) -> None:
+    """One wandering sample cannot set the eval's cost: every sample stops after 160k tokens."""
+    make_task(tmp_path)
+    assert agent_eval(tasks_file=write_tasks_file(tmp_path)).token_limit == 160 * 1024
+
+
 def test_solving_then_looping_is_an_overrun(tmp_path: Path) -> None:
     """The workspace is graded however the sample ended: solved but not stopped is an overrun, not a solve-and-stop."""
     make_task(tmp_path)
