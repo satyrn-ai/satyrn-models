@@ -12,7 +12,7 @@ from satyrn.trainer.unsloth import hub
 
 
 @pytest.fixture
-def training_run(monkeypatch: pytest.MonkeyPatch) -> None:
+def training_run(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     run = SimpleNamespace(info=SimpleNamespace(run_id="run-123", experiment_id="42"))
     tags = {MLFLOW_GIT_BRANCH: "main", MLFLOW_GIT_COMMIT: "abc123"}
     hydra_config = SimpleNamespace(
@@ -22,10 +22,12 @@ def training_run(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(hub.mlflow, "active_run", lambda: run)
     monkeypatch.setattr(hub.mlflow, "get_run", lambda run_id: SimpleNamespace(data=SimpleNamespace(tags=tags)))
     monkeypatch.setattr(hub.mlflow, "get_tracking_uri", lambda: "https://mlflow.example/")
-    monkeypatch.setattr(hub.HydraConfig, "get", lambda: hydra_config)
+    return hydra_config
 
 
-def test_publish_both_models_and_preserve_each_card(training_run: None, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_publish_both_models_and_preserve_each_card(
+    training_run: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
     cards = {
         "org/model": ModelCard("---\nlicense: apache-2.0\ntags:\n- merged\n---\n# Merged\n"),
         "org/model-GGUF": ModelCard("---\nbase_model: org/model\ntags:\n- gguf\n---\n# GGUF\n"),
@@ -41,7 +43,7 @@ def test_publish_both_models_and_preserve_each_card(training_run: None, monkeypa
         push_to_hub_path="org/model", model=SimpleNamespace(name="base/model"), datasets=SimpleNamespace(rl=None)
     )
 
-    hub.upload_to_hub(model, processor, config)
+    hub.upload_to_hub(model, processor, config, training_run)
 
     model.push_to_hub_merged.assert_called_once_with("org/model", processor, save_method="merged_16bit")
     model.push_to_hub_gguf.assert_called_once_with("org/model-GGUF", processor, quantization_method="q4_k_m")
@@ -86,34 +88,31 @@ def test_card_replaces_text_while_preserving_metadata(monkeypatch: pytest.Monkey
     assert push.call_args_list == [call("org/model"), call("org/model")]
 
 
-def test_card_escapes_table_pipes(training_run: None, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_card_escapes_table_pipes(training_run: SimpleNamespace) -> None:
     hydra_config = SimpleNamespace(
         job=SimpleNamespace(config_name="experiment/python"),
         overrides=SimpleNamespace(task=["run_name=one|two"]),
     )
-    monkeypatch.setattr(hub.HydraConfig, "get", lambda: hydra_config)
 
     config = SimpleNamespace(model=SimpleNamespace(name="base/model"), datasets=SimpleNamespace(rl=["data.jsonl"]))
-    card = hub.render_model_card("org/model", config)
+    card = hub.render_model_card("org/model", config, hydra_config)
     assert "one\\|two" in card
     assert "RL dataset stage was disabled" not in card
     assert "@misc{satyrn_model," in card
 
 
-def test_card_links_to_config_at_training_commit(training_run: None, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_card_links_to_config_at_training_commit(
+    training_run: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
     run = SimpleNamespace(data=SimpleNamespace(tags={MLFLOW_GIT_COMMIT: "bc2114645471f93f24742aff568c4622526cfca8"}))
     monkeypatch.setattr(hub.mlflow, "get_run", lambda run_id: run)
-    monkeypatch.setattr(
-        hub.HydraConfig,
-        "get",
-        lambda: SimpleNamespace(
-            job=SimpleNamespace(config_name="experiment/py3.15-qwen3.8-27b"),
-            overrides=SimpleNamespace(task=[]),
-        ),
+    hydra_config = SimpleNamespace(
+        job=SimpleNamespace(config_name="experiment/py3.15-qwen3.8-27b"),
+        overrides=SimpleNamespace(task=[]),
     )
     config = SimpleNamespace(model=SimpleNamespace(name="unsloth/Qwen3.8-27B"), datasets=SimpleNamespace(rl=None))
 
-    card = hub.render_model_card("satyrn-ai/Qwen3.8-27B-py3.15", config)
+    card = hub.render_model_card("satyrn-ai/Qwen3.8-27B-py3.15", config, hydra_config)
 
     assert (
         "https://github.com/satyrn-ai/satyrn-models/blob/bc2114645471f93f24742aff568c4622526cfca8/"
