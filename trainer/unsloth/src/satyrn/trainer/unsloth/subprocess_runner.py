@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import functools
-import logging
 import multiprocessing
 import sys
 from collections.abc import Callable, Iterator
@@ -16,8 +15,7 @@ import mlflow
 
 from satyrn.trainer.unsloth.config import ExperimentConfig
 from satyrn.trainer.unsloth.log_capture import tee_output
-
-LOG_FORMAT = "\n[%(asctime)s][%(name)s][%(levelname)s] - %(message)s"
+from satyrn.trainer.unsloth.utils import configure_logging
 
 
 def invoke_pickled(payload: bytes) -> Any:
@@ -45,7 +43,7 @@ def subprocess_run[**P, R](function: Callable[P, R]) -> Callable[P, R]:
 def run_context(config: ExperimentConfig, run_id: str) -> Iterator[None]:
     """Capture child output in run.log, configure logging, and attach to the MLflow run."""
     with tee_output(config.output_dir / "run.log"):
-        logging.basicConfig(level=logging.INFO, format=LOG_FORMAT, stream=sys.stdout, force=True)
+        configure_logging()
         mlflow.enable_system_metrics_logging()
         mlflow.set_tracking_uri(config.mlflow.tracking_uri)
         mlflow.set_experiment(config.mlflow.experiment_name)

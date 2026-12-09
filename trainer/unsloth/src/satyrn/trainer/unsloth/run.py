@@ -31,6 +31,7 @@ from satyrn.trainer.unsloth.rl.reward import reward_correct_code
 from satyrn.trainer.unsloth.secrets import load_secrets
 from satyrn.trainer.unsloth.subprocess_runner import run_context, subprocess_run
 from satyrn.trainer.unsloth.tracking import log_code_version, log_dataset_params, log_model_params, log_run_params
+from satyrn.trainer.unsloth.utils import configure_logging
 
 if TYPE_CHECKING:
     from torch.nn import Module
@@ -337,6 +338,7 @@ def main(cfg: DictConfig) -> None:
     log_path = config.output_dir / "run.log"
     evals_dir = config.output_dir / "evals"
     with tee_output(log_path) as log_file:
+        configure_logging()
         load_secrets()
         log_config(cfg)
 
