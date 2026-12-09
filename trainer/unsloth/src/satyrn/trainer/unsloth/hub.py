@@ -12,11 +12,11 @@ from typing import TYPE_CHECKING
 
 import mlflow
 from huggingface_hub import HfApi, ModelCard
-from hydra.core.hydra_config import HydraConfig
 from jinja2 import Template
 from mlflow.utils.mlflow_tags import MLFLOW_GIT_BRANCH, MLFLOW_GIT_COMMIT
 
 if TYPE_CHECKING:
+    from hydra.conf import HydraConf
     from torch.nn import Module
     from transformers import PreTrainedTokenizerBase, ProcessorMixin
 
@@ -26,13 +26,14 @@ logger = logging.getLogger(__name__)
 MODEL_CARD_DIR = Path(__file__).with_name("model_card")
 
 
-def render_model_card(repo_id: str, config: ExperimentConfig, *, is_gguf: bool = False) -> str:
+def render_model_card(
+    repo_id: str, config: ExperimentConfig, hydra_config: HydraConf, *, is_gguf: bool = False
+) -> str:
     """Render the Satyrn card section from the active training run."""
     run = mlflow.active_run()
     if run is None:
         raise RuntimeError("An active MLflow run is required to publish a model card")
 
-    hydra_config = HydraConfig.get()
     tags = mlflow.get_run(run.info.run_id).data.tags
     config_name = hydra_config.job.config_name
     commit = tags.get(MLFLOW_GIT_COMMIT) or "Unavailable"
@@ -79,12 +80,17 @@ def push_model_card(repo_id: str, rendered_card: str) -> None:
     card.push_to_hub(repo_id)
 
 
-def upload_to_hub(model: Module, processor: ProcessorMixin | PreTrainedTokenizerBase, config: ExperimentConfig) -> None:
+def upload_to_hub(
+    model: Module,
+    processor: ProcessorMixin | PreTrainedTokenizerBase,
+    config: ExperimentConfig,
+    hydra_config: HydraConf,
+) -> None:
     """Publish merged and GGUF models, preserving each generated card's metadata."""
     hub_model_id = config.push_to_hub_path or f"{os.environ['HF_USERNAME']}/{config.model.name.rpartition('/')[-1]}"
     gguf_hub_model_id = f"{hub_model_id}-GGUF"
-    rendered_card = render_model_card(hub_model_id, config)
-    rendered_gguf_card = render_model_card(gguf_hub_model_id, config, is_gguf=True)
+    rendered_card = render_model_card(hub_model_id, config, hydra_config)
+    rendered_gguf_card = render_model_card(gguf_hub_model_id, config, hydra_config, is_gguf=True)
 
     logger.info("Pushing merged model to Hugging Face Hub: https://huggingface.co/%s", hub_model_id)
     model.push_to_hub_merged(hub_model_id, processor, save_method="merged_16bit")

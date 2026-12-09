@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, get_args
 import hydra
 import mlflow
 from datasets import Dataset
+from hydra.core.hydra_config import HydraConfig
 from omegaconf import DictConfig
 
 from satyrn.trainer.unsloth.config import (
@@ -34,6 +35,7 @@ from satyrn.trainer.unsloth.subprocess_runner import run_context, subprocess_run
 from satyrn.trainer.unsloth.tracking import log_code_version, log_dataset_params, log_model_params, log_run_params
 
 if TYPE_CHECKING:
+    from hydra.conf import HydraConf
     from torch.nn import Module
     from transformers import PreTrainedTokenizerBase, ProcessorMixin, Trainer
 
@@ -319,13 +321,13 @@ def evaluate_stage(stage: StageName, config: ExperimentConfig, checkpoint: Path 
 
 
 @subprocess_run
-def upload_model(config: ExperimentConfig, checkpoint: Path | None, run_id: str) -> None:
+def upload_model(config: ExperimentConfig, checkpoint: Path | None, run_id: str, hydra_config: HydraConf) -> None:
     """Upload checkpoint to the Hugging Face Hub in a spawned process."""
     with run_context(config, run_id):
         unsloth_init()
         model, processor = load_model(config, checkpoint)
         with rescale_adapter_scale(model, config.model.peft.adapter_scale):
-            upload_to_hub(model, processor, config)
+            upload_to_hub(model, processor, config, hydra_config)
 
 
 @hydra.main(config_path=CONFIG_DIR)
@@ -364,7 +366,7 @@ def main(cfg: DictConfig) -> None:
                         evaluate_stage(stage, config, checkpoint, run_id)
 
                 if config.push_to_hub:
-                    upload_model(config, checkpoint, run_id)
+                    upload_model(config, checkpoint, run_id, HydraConfig.get())
 
             except KeyboardInterrupt:
                 logger.warning("Interrupt signal received")
