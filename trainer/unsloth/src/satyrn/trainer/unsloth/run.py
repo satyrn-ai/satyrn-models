@@ -259,20 +259,20 @@ def train_cpt(model: Module, tokenizer: PreTrainedTokenizerBase, config: Experim
     """Prepare the CPT dataset and build its trainer."""
     logger.info("Starting Continuous Pre-Training (CPT) stage")
     dataset = load_dataset(config.datasets.cpt)
-    packing = config.cpt.packing
-    if packing and config.cpt.prepack_dataset:
-        packed = pack_documents(dataset, tokenizer, config.cpt.seq_len)
-        logger.info("Packed cpt: %d documents into %d sequences", len(dataset), len(packed))
-        dataset = packed
-        logger.warning("Prepacking done, setting packing=false to avoid double packing")
-        packing = False
+    if config.cpt.packing and config.cpt.prepack_dataset:
+        document_count = len(dataset)
+        dataset = pack_documents(dataset, tokenizer, config.cpt.seq_len)
+        logger.info("Packed cpt: %d documents into %d sequences", document_count, len(dataset))
+        trainer_packing = False
+    else:
+        trainer_packing = config.cpt.packing
     return build_trainer(
         "cpt",
         model,
         tokenizer,
         dataset,
         config,
-        packing=packing,
+        packing=trainer_packing,
         packing_strategy="bfd_split",  # best-fit, decreasing doc size order; splits over max_length
     )
 
