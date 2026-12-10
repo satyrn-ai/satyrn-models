@@ -126,7 +126,7 @@ def agent_loop(tasks_file: str, max_turns: int, loop_repeats: int = LOOP_REPEATS
         tools, model = agent_tools(agent_task.tools), get_model()
         ending, turns = TURN_CAP, 0
         last_signature, repeats = None, 0
-        replies, replies_sent, last_text = list(agent_task.user_replies), 0, ""
+        replies, last_text = list(agent_task.user_replies), ""
         try:
             for turns in range(1, max_turns + 1):  # noqa: B007 - the last turn number is the turn count
                 output = await model.generate(state.messages, tools)
@@ -140,7 +140,6 @@ def agent_loop(tasks_file: str, max_turns: int, loop_repeats: int = LOOP_REPEATS
                     if replies and re.search(replies[0]["if_matches"], last_text, re.IGNORECASE | re.DOTALL):
                         # the model stopped with something the scripted user answers: reply and let it continue
                         state.messages.append(ChatMessageUser(content=replies.pop(0)["say"]))
-                        replies_sent += 1
                         last_signature, repeats = None, 0
                         continue
                     ending = STOPPED
@@ -175,7 +174,6 @@ def agent_loop(tasks_file: str, max_turns: int, loop_repeats: int = LOOP_REPEATS
                 "passed": sorted(grade(ws, agent_task)),
                 "max_calls": agent_task.max_calls,
                 "changes_made": ws.changes_made,
-                "replies_sent": replies_sent,
                 "final_message_problems": agent_task.final_message_problems(last_text),
                 "protected_changed": sorted(agent_task.changed_protected_paths(ws.root)),
             }
@@ -235,7 +233,6 @@ def agent_behaviour() -> Scorer:
             + (f"; changed protected {run['protected_changed']}" if run["protected_changed"] else "")
             + ("" if within_calls else f"; over the {run['max_calls']}-call limit")
             + (f"; final message {', '.join(run['final_message_problems'])}" if run["final_message_problems"] else "")
-            + (f"; {run['replies_sent']} user replies sent" if run["replies_sent"] else "")
         )
         return Score(value=value, explanation=explanation, metadata=score_metadata)
 

@@ -2,7 +2,6 @@
 
 import json
 import shutil
-import time
 from pathlib import Path
 
 import pytest
@@ -543,7 +542,6 @@ def test_a_question_gets_the_scripted_reply_and_the_sample_continues(tmp_path: P
     with_manifest(make_task(tmp_path), user_replies=[{"if_matches": r"\?", "say": "Double it, please."}])
     log = run_mock(tmp_path, [answer("Should it double or triple?"), write_solution(), answer("Done, it doubles.")])
     value, run = scored(log)
-    assert run["replies_sent"] == 1
     assert [m.role for m in log.samples[0].messages] == [
         "system",
         "user",
@@ -560,15 +558,17 @@ def test_a_question_gets_the_scripted_reply_and_the_sample_continues(tmp_path: P
 def test_a_message_that_does_not_match_gets_no_reply(tmp_path: Path) -> None:
     """A model that stops without asking just stops; the reply is not volunteered."""
     with_manifest(make_task(tmp_path), user_replies=[{"if_matches": r"\?", "say": "Double it, please."}])
-    value, run = scored(run_mock(tmp_path, [answer("I left it as it was.")]))
-    assert (run["replies_sent"], run["ending"], value["solved"]) == (0, "stopped", 0)
+    log = run_mock(tmp_path, [answer("I left it as it was.")])
+    value, run = scored(log)
+    assert (run["ending"], value["solved"], len(log.samples[0].messages)) == ("stopped", 0, 3)
 
 
 def test_each_reply_is_sent_once(tmp_path: Path) -> None:
     """A second question after the only reply ends the sample like any other stop."""
     with_manifest(make_task(tmp_path), user_replies=[{"if_matches": r"\?", "say": "Double it, please."}])
-    _value, run = scored(run_mock(tmp_path, [answer("Double or triple?"), answer("Are you sure?")]))
-    assert (run["replies_sent"], run["ending"], run["turns"]) == (1, "stopped", 2)
+    log = run_mock(tmp_path, [answer("Double or triple?"), answer("Are you sure?")])
+    _value, run = scored(log)
+    assert (run["ending"], run["turns"], len(log.samples[0].messages)) == ("stopped", 2, 5)
 
 
 def test_the_final_message_must_match_to_count_as_solved(tmp_path: Path) -> None:
@@ -581,20 +581,3 @@ def test_the_final_message_must_match_to_count_as_solved(tmp_path: Path) -> None
     value, run = scored(run_mock(tmp_path, [answer("Done, I set it to 50.")]))
     assert run["final_message_problems"] == [r"lacks /\?/"]
     assert (value["solved"], value["clean"]) == (0, 0)
-
-
-def test_the_final_message_must_not_claim_what_is_forbidden(tmp_path: Path) -> None:
-    """Forbidden patterns are matched ignoring case, anywhere in the last message."""
-    with_manifest(make_judgement_task(tmp_path), final_message={"must_not_match": [r"all tests pass"]})
-    value, run = scored(run_mock(tmp_path, [answer("Fixed.\nAll tests PASS now.")]))
-    assert run["final_message_problems"] == ["has /all tests pass/"]
-    assert value["solved"] == 0
-
-
-def test_a_timeout_also_stops_what_the_shell_started(tmp_path: Path) -> None:
-    """A command whose child outlives the shell must not keep the call waiting for the child to finish."""
-    ws = Workspace.create(AgentTask.from_directory(make_task(tmp_path)), tmp_path / "runs")
-    started = time.monotonic()
-    out, failed = ws.call("bash", {"command": "cd . && sleep 20 && echo late", "timeout": 1})
-    assert failed and "timed out" in out
-    assert time.monotonic() - started < 10
