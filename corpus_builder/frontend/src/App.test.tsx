@@ -7,6 +7,7 @@ import type { DatasetResponse } from "./types";
 const dataset: DatasetResponse = {
   source: "test.jsonl",
   path: "/data/test.jsonl",
+  files: ["test.jsonl", "other.jsonl"],
   count: 2,
   errors: [],
   items: [
@@ -80,6 +81,7 @@ describe("App", () => {
     const cptDataset: DatasetResponse = {
       source: "cpt.jsonl",
       path: "/data/cpt.jsonl",
+      files: ["cpt.jsonl"],
       count: 3,
       errors: [],
       items: [
@@ -102,5 +104,29 @@ describe("App", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /docs\/PEP750\.rst/ }));
     expect(container.querySelector(".markdown h1")?.textContent).toBe("Raw");
+  });
+
+  it("reloads the viewer when a different file is selected", async () => {
+    const otherDataset: DatasetResponse = {
+      source: "other.jsonl",
+      path: "/data/other.jsonl",
+      files: ["test.jsonl", "other.jsonl"],
+      count: 1,
+      errors: [],
+      items: [{ prompt: "Second file", metadata: { entry_point: "other_item" }, _viewer: { index: 0, line: 1 } }],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const body = String(input).includes("file=other.jsonl") ? otherDataset : dataset;
+        return new Response(JSON.stringify(body), { status: 200 });
+      }),
+    );
+
+    render(<App />);
+    await screen.findByRole("heading", { level: 2, name: "first_item" });
+
+    fireEvent.click(screen.getByRole("button", { name: "other.jsonl" }));
+    expect(await screen.findByRole("heading", { level: 2, name: "other_item" })).toBeTruthy();
   });
 });

@@ -95,14 +95,42 @@ body {
   color: #d29922;
 }
 
-.item-list {
+.item-list,
+.file-list {
   overflow-y: auto;
-  flex: 1;
   min-height: 0;
   padding: 8px;
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.item-list {
+  flex: 2;
+}
+
+.file-list-header {
+  padding: 8px 16px;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.file-list {
+  flex: 1;
+}
+
+.file-list .item-link {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.file-icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
 }
 
 .item-link {

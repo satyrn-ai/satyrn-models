@@ -59,5 +59,25 @@ def test_dataset_endpoint_returns_loaded_rows(tmp_path: Path) -> None:
     assert response.status_code == 200
     payload = response.get_json()
     assert payload["source"] == "dataset.jsonl"
+    assert payload["files"] == ["dataset.jsonl"]
     assert payload["count"] == 1
     assert payload["items"][0]["prompt"] == "hello"
+
+
+def test_dataset_endpoint_lists_and_switches_sibling_jsonl_files(tmp_path: Path) -> None:
+    first = write_jsonl(tmp_path / "a.jsonl", [{"prompt": "from a"}])
+    write_jsonl(tmp_path / "b.jsonl", [{"prompt": "from b"}])
+    (tmp_path / "notes.txt").write_text("ignored", encoding="utf-8")
+    client = create_app(first).test_client()
+
+    initial = client.get("/api/dataset").get_json()
+    assert initial["files"] == ["a.jsonl", "b.jsonl"]
+    assert initial["source"] == "a.jsonl"
+
+    switched = client.get("/api/dataset?file=b.jsonl")
+    assert switched.status_code == 200
+    assert switched.get_json()["source"] == "b.jsonl"
+    assert switched.get_json()["items"][0]["prompt"] == "from b"
+
+    assert client.get("/api/dataset?file=notes.txt").status_code == 404
+    assert client.get("/api/dataset?file=../a.jsonl").status_code == 404
