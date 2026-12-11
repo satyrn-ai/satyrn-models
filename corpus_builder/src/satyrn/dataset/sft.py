@@ -2,29 +2,22 @@
 
 import json
 import logging
-import os
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import click
-from tqdm import tqdm
 
 from satyrn.dataset.llm.context import Context
-from satyrn.dataset.llm.models import Model, get_llm
+from satyrn.dataset.llm.models import Model, get_llm, model_option
+from satyrn.dataset.utils.dataset_io import output_options
 from satyrn.dataset.utils.generation import (
     PYTHON_CODE_RULES,
     SYSTEM_PROMPT,
     Idea,
-    append_dataset_line,
-    append_progress,
     find_version_check,
-    load_ideas,
-    output_file_lock,
+    generate_dataset,
     pep_identifier,
-    prepare_output_file,
 )
-from satyrn.dataset.utils.preview import print_dataset_line
-from satyrn.dataset.utils.sandbox import Sandbox, get_predecessor_python_version, remove_leftover_containers
+from satyrn.dataset.utils.sandbox import Sandbox, get_predecessor_python_version
 
 logger = logging.getLogger(__name__)
 
@@ -449,15 +442,9 @@ def build_dataset_line(model: Model, idea: Idea, sandbox: Sandbox, predecessor_s
     required=True,
     help="Path to the JSONL file from which the ideas should be loaded.",
 )
-@click.option(
-    "-o",
-    "--output",
-    "output_path",
-    type=click.Path(dir_okay=False, path_type=Path),
-    required=True,
-    help="JSONL file to write the generated dataset to.",
-)
+@output_options
 @click.option("--python-version", required=True, help='Python version the dataset addresses, e.g. "3.15".')
+@model_option
 @click.option("--preview", is_flag=True, default=False, help="Print each dataset line after it is saved.")
 @click.option("--workers", type=click.IntRange(min=1), default=1, help="Number of lines to generate in parallel.")
 @click.option("--limit", type=click.IntRange(min=1), default=None, help="Generate only the first N ideas.")
@@ -465,35 +452,21 @@ def main(
     ideas_path: Path,
     output_path: Path,
     python_version: str,
+    model_name: str,
     preview: bool,
     workers: int,
     limit: int | None,
 ) -> None:
     """Generate an SFT dataset for every loaded idea."""
-    model = get_llm("deepseek", os.environ.get("LLM_MODEL_NAME", "deepseek-v4-flash"))
+    model = get_llm("deepseek", model_name)
     sandbox = Sandbox(python_version)
     predecessor_sandbox = Sandbox(get_predecessor_python_version(python_version))
 
-    prepare_output_file(output_path)
-    ideas = load_ideas(ideas_path, output_path)[:limit]
-    logger.info("Loaded %d ideas", len(ideas))
-
-    try:
-        with ThreadPoolExecutor(max_workers=workers) as executor:
-            futures = {
-                executor.submit(build_dataset_line, model, idea, sandbox, predecessor_sandbox): idea for idea in ideas
-            }
-            for future in tqdm(as_completed(futures), total=len(ideas), desc="Ideas"):
-                idea = futures[future]
-                dataset_line = future.result()
-                append_progress(idea, dataset_line, output_path)
-                if dataset_line is None:
-                    continue
-                append_dataset_line(dataset_line, output_path)
-                if preview:
-                    with output_file_lock:
-                        print_dataset_line(dataset_line)
-    finally:
-        logger.info("Cleaning up sandbox containers...")
-        removed_count = remove_leftover_containers()
-        logger.info("Removed %d leftover sandbox containers", removed_count)
+    generate_dataset(
+        ideas_path,
+        output_path,
+        lambda idea: build_dataset_line(model, idea, sandbox, predecessor_sandbox),
+        workers=workers,
+        limit=limit,
+        preview=preview,
+    )

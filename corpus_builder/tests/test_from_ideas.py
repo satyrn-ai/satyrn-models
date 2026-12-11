@@ -43,7 +43,7 @@ def stub_sandboxes(module: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(module, "get_llm", lambda *args, **kwargs: object())
     monkeypatch.setattr(module, "Sandbox", lambda python_version: object())
     monkeypatch.setattr(module, "get_predecessor_python_version", lambda python_version: "3.14")
-    monkeypatch.setattr(module, "remove_leftover_containers", lambda: 0)
+    monkeypatch.setattr("satyrn.dataset.utils.container.remove_leftover_containers", lambda: 0)
 
 
 @pytest.mark.parametrize("module", [sft, rl], ids=["sft", "rl"])

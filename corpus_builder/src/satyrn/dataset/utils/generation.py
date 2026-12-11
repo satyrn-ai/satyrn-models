@@ -1,15 +1,19 @@
 """Shared building blocks for generated Python datasets."""
 
-import hashlib
-import json
+import logging
+import random
 import re
-import threading
-from collections.abc import Iterator
-from dataclasses import dataclass, field
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal, NamedTuple
+from typing import Literal
 
-import click
+from satyrn.dataset.utils.concurrency import run_parallel
+from satyrn.dataset.utils.container import container_cleanup
+from satyrn.dataset.utils.dataset_io import DatasetOutput, read_jsonl_file, stable_hash
+from satyrn.dataset.utils.preview import print_dataset_line
+
+logger = logging.getLogger(__name__)
 
 # Kinds of idea that we can generate:
 # - `sft`: self-contained code blocks that demonstrate the described feature
@@ -38,15 +42,6 @@ USE_CASE_RULES = """
   example, such as requiring C API changes, requiring shell commands or CLI invocations, build configuration, etc.
 """
 
-output_file_lock = threading.Lock()
-
-
-class IdeaId(NamedTuple):
-    """The hash and the line number of an idea."""
-
-    hash: str
-    line: int
-
 
 @dataclass
 class Idea:
@@ -56,13 +51,11 @@ class Idea:
     description: str
     python_version: str
     kind: IdeaKind
-    id: IdeaId = field(default=IdeaId("", 0), compare=False)
 
 
 def idea_hash(idea: Idea) -> str:
     """Return a short hash of the idea."""
-    key = f"{idea.doc_path}|{idea.python_version}|{idea.description}"
-    return hashlib.sha256(key.encode()).hexdigest()[:10]
+    return stable_hash(idea.doc_path, idea.python_version, idea.description)
 
 
 def find_version_check(code: str) -> str | None:
@@ -81,57 +74,39 @@ def pep_identifier(doc_path: Path) -> str | None:
     return f"PEP {int(match.group(1))}" if match else None
 
 
-def prepare_output_file(output_path: Path) -> None:
-    """Validate output_path, create its parent, and optionally clear an existing file."""
-    if output_path.suffix != ".jsonl":
-        raise click.BadParameter("Output file must end with .jsonl")
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    if output_path.exists() and click.confirm(f"{output_path} already exists. Clear it?"):
-        output_path.unlink()
-        output_path.with_suffix(".progress.jsonl").unlink(missing_ok=True)
-
-
-def append_dataset_line(dataset_line: dict, output_path: Path) -> None:
-    """Append dataset_line to output_path as one JSON line."""
-    with output_file_lock, output_path.open("a") as output_file:
-        output_file.write(json.dumps(dataset_line) + "\n")
-
-
-def read_jsonl_file(input_path: Path) -> Iterator[dict[str, Any]]:
-    for line in input_path.open("r"):
-        yield json.loads(line)
-
-
-def read_progress(output_path: Path, retry_failed: bool) -> set[str]:
-    """Return the hashes of the ideas already logged for output_path."""
-    progress_path = output_path.with_suffix(".progress.jsonl")
-    if not progress_path.exists():
-        return set()
-    return {
-        entry["idea"] for entry in read_jsonl_file(progress_path) if not (retry_failed and entry["status"] == "failed")
-    }
-
-
-def append_progress(idea: Idea, dataset_line: dict | None, output_path: Path) -> None:
-    """Log whether idea produced a dataset line."""
-    status = "failed" if dataset_line is None else "done"
-    progress_entry = {"idea": idea.id.hash, "line": idea.id.line, "status": status}
-    with output_path.with_suffix(".progress.jsonl").open("a") as progress_file:
-        progress_file.write(json.dumps(progress_entry) + "\n")
-
-
-def load_ideas(
-    input_path: Path, output_path: Path, kind: IdeaKind | None = None, retry_failed: bool = False
-) -> list[Idea]:
-    logged = read_progress(output_path, retry_failed)
+def load_ideas(input_path: Path, kind: IdeaKind | None = None) -> list[Idea]:
+    """Load ideas from input_path, optionally filtered to kind."""
     ideas: list[Idea] = []
-    for line, d in enumerate(read_jsonl_file(input_path), start=1):
-        if kind is not None and d.get("kind", kind) != kind:
+    for line in read_jsonl_file(input_path):
+        if kind is not None and line.get("kind", kind) != kind:
             continue
-        d["doc_path"] = Path(d["doc_path"])
-        idea = Idea(**d)
-        idea.id = IdeaId(idea_hash(idea), line)
-        if idea.id.hash in logged:
-            continue
-        ideas.append(idea)
+        line["doc_path"] = Path(line["doc_path"])
+        ideas.append(Idea(**line))
     return ideas
+
+
+def generate_dataset(
+    ideas_path: Path,
+    output_path: Path,
+    build_line: Callable[[Idea], dict | None],
+    *,
+    workers: int,
+    limit: int | None,
+    preview: bool,
+    kind: IdeaKind | None = None,
+    shuffle: bool = False,
+) -> None:
+    """Load pending ideas, build dataset lines in parallel, and save progress."""
+    output = DatasetOutput(output_path)
+    skip = output.skip_ids()
+    ideas = [idea for idea in load_ideas(ideas_path, kind) if idea_hash(idea) not in skip]
+    if shuffle:
+        random.shuffle(ideas)
+    ideas = ideas[:limit]
+    logger.info("Loaded %d ideas", len(ideas))
+
+    with container_cleanup():
+        for idea, dataset_line in run_parallel(ideas, build_line, workers):
+            output.write(idea_hash(idea), dataset_line)
+            if preview and dataset_line is not None:
+                print_dataset_line(dataset_line)

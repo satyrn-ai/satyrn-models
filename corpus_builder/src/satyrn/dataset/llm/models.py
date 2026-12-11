@@ -4,7 +4,10 @@ import json
 import logging
 import os
 from abc import ABC, abstractmethod
+from collections.abc import Callable
+from typing import Any
 
+import click
 import jsonschema
 from dotenv import load_dotenv
 from openai import OpenAI
@@ -86,3 +89,15 @@ def get_llm(provider: str, model_name: str) -> Model:
     if provider == "deepseek":
         return DeepSeekModel(model_name)
     raise ValueError(f"Unknown provider: {provider}")
+
+
+def model_option(command: Callable[..., Any]) -> Callable[..., Any]:
+    """Add --model option backed by LLM_MODEL_NAME."""
+    return click.option(
+        "--model",
+        "model_name",
+        envvar="LLM_MODEL_NAME",
+        default="deepseek-v4-flash",
+        show_default=True,
+        help="DeepSeek model name.",
+    )(command)

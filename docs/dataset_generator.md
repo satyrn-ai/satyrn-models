@@ -100,11 +100,11 @@ Pass `--limit` to a dataset generating command to process only the first N ideas
 > [!NOTE]
 > All generators currently use an LLM via the DeepSeek API. A `DEEPSEEK_API_KEY` is required in your environment (or a `.env` file - see `.env.example`).
 >
-> Optionally set `LLM_MODEL_NAME` to choose the model (default `deepseek-v4-flash`) and `DEEPSEEK_BASE_URL` to use a different DeepSeek-compatible endpoint (default `https://api.deepseek.com`).
+> Pass `--model` (or set `LLM_MODEL_NAME`) to choose the model (default `deepseek-v4-flash`), and `DEEPSEEK_BASE_URL` to use a different DeepSeek-compatible endpoint (default `https://api.deepseek.com`).
 
 > [!NOTE]
-> Each dataset generation run logs the ideas it has processed, including failed ones, in a `.progress.jsonl` file next to `--output`.
-> Running the same command again resumes automatically, skipping the logged ideas.
+> Each dataset generation run logs the ideas it has processed, including failed ones, in a `.progress` file next to `--output`.
+> Pass `--append` to resume automatically (skipping logged ideas), or `--overwrite` to clear both `--output` and `.progress` without prompting.
 
 ### Generate ideas
 
