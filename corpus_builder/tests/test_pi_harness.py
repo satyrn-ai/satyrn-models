@@ -61,7 +61,10 @@ def start_harness(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> StartHarne
         monkeypatch.setattr(harness, "gvisor_available", lambda: gvisor)
         monkeypatch.setattr(container_module.subprocess, "run", fake_run)
         monkeypatch.setattr(container_module.subprocess, "Popen", fake_popen)
-        return PiHarness("deepseek/deepseek-flash", workspace or []), (run_commands[0], popen_commands[0])
+        pi = PiHarness("deepseek/deepseek-flash", workspace or [])
+        assert not run_commands and not popen_commands
+        pi.start()
+        return pi, (run_commands[0], popen_commands[0])
 
     return start
 
@@ -137,6 +140,23 @@ def test_agent_run_sends_the_message_and_accepts_a_stopped_run(start_harness: St
         {"type": "prompt", "message": "Refactor render.py"},
         {"type": "get_messages"},
     ]
+
+
+def test_agent_run_starts_pi_on_first_call(start_harness: StartHarness, monkeypatch: pytest.MonkeyPatch) -> None:
+    pi, _ = start_harness(finished_run("stop"))
+    process = pi.process
+    pi.process = None
+    started = []
+
+    def start() -> None:
+        started.append(True)
+        pi.process = process
+
+    monkeypatch.setattr(pi, "start", start)
+    pi.agent_run("Refactor render.py")
+
+    assert started == [True]
+    assert process.sent_commands()[0] == {"type": "prompt", "message": "Refactor render.py"}
 
 
 @pytest.mark.parametrize("stop_reason", ["aborted", "error"])

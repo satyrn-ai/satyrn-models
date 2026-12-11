@@ -19,7 +19,6 @@ from satyrn.dataset.utils.generation import (
     Idea,
     find_version_check,
     generate_dataset,
-    idea_hash,
     pep_identifier,
 )
 from satyrn.dataset.utils.sandbox import Sandbox, get_predecessor_python_version
@@ -211,10 +210,10 @@ def build_dataset_line(
         prompt, completion = extract_session(payload["messages"], task.prompt)
 
     except ValueError as error:
-        logger.warning("Skipping idea %s: %s", idea_hash(idea), error)
+        logger.warning("Skipping idea %s: %s", idea.identifier(), error)
         return None
     except Exception as error:
-        logger.error("Skipping idea %s: %s", idea_hash(idea), error)
+        logger.error("Skipping idea %s: %s", idea.identifier(), error)
         return None
 
     return {

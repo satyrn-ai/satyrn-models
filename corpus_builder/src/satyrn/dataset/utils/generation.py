@@ -6,7 +6,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 
 from satyrn.dataset.utils.concurrency import run_parallel
 from satyrn.dataset.utils.container import container_cleanup
@@ -53,9 +53,16 @@ class Idea:
     kind: IdeaKind
 
 
-def idea_hash(idea: Idea) -> str:
-    """Return a short hash of the idea."""
-    return stable_hash(idea.doc_path, idea.python_version, idea.description)
+    @classmethod
+    def from_dict(cls, record: dict) -> Self:
+        """Create an idea from a JSON record."""
+        record = dict(record)
+        record["doc_path"] = Path(record["doc_path"])
+        return cls(**record)
+
+    def identifier(self) -> str:
+        """Return the idea identifier."""
+        return stable_hash(self.doc_path, self.python_version, self.description)
 
 
 def find_version_check(code: str) -> str | None:
@@ -80,8 +87,7 @@ def load_ideas(input_path: Path, kind: IdeaKind | None = None) -> list[Idea]:
     for line in read_jsonl_file(input_path):
         if kind is not None and line.get("kind", kind) != kind:
             continue
-        line["doc_path"] = Path(line["doc_path"])
-        ideas.append(Idea(**line))
+        ideas.append(Idea.from_dict(line))
     return ideas
 
 
@@ -99,7 +105,7 @@ def generate_dataset(
     """Load pending ideas, build dataset lines in parallel, and save progress."""
     output = DatasetOutput(output_path)
     skip = output.skip_ids()
-    ideas = [idea for idea in load_ideas(ideas_path, kind) if idea_hash(idea) not in skip]
+    ideas = [idea for idea in load_ideas(ideas_path, kind) if idea.identifier() not in skip]
     if shuffle:
         random.shuffle(ideas)
     ideas = ideas[:limit]
@@ -107,6 +113,6 @@ def generate_dataset(
 
     with container_cleanup():
         for idea, dataset_line in run_parallel(ideas, build_line, workers):
-            output.write(idea_hash(idea), dataset_line)
+            output.write(idea.identifier(), dataset_line)
             if preview and dataset_line is not None:
                 print_dataset_line(dataset_line)
