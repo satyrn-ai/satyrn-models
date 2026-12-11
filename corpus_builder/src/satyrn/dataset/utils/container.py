@@ -60,28 +60,40 @@ def tag_exists_on_docker_hub(tag: str) -> bool:
         raise
 
 
-def build_docker_image(image: str, dockerfile: Path, python_version: str) -> str:
-    """Build and return image from dockerfile on the python_version base image if needed."""
-    if subprocess.run(["docker", "image", "inspect", image], capture_output=True).returncode == 0:
+def docker_image_exists(image: str) -> bool:
+    """Return whether the image exists locally."""
+    result = subprocess.run(["docker", "image", "inspect", image], capture_output=True)
+    return result.returncode == 0
+
+
+def build_docker_image(
+    image: str,
+    dockerfile: Path,
+    *,
+    context: Path | None = None,
+    build_args: dict[str, str] | None = None,
+) -> str:
+    """Build the image if needed and return its image reference."""
+    if docker_image_exists(image):
+        return image
+
+    build_context = context if context is not None else dockerfile.parent
+    command = ["docker", "build", "--tag", image, "--file", str(dockerfile)]
+    for name, value in (build_args or {}).items():
+        command.extend(["--build-arg", f"{name}={value}"])
+    command.append(str(build_context))
+    subprocess.run(command, check=True)
+    return image
+
+
+def build_python_image(image: str, dockerfile: Path, python_version: str) -> str:
+    """Build an image based on the requested Python version if needed."""
+    if docker_image_exists(image):
         return image
 
     python_image = get_python_docker_image(python_version)
     python_image_tag = python_image.removeprefix("python:")
-    subprocess.run(
-        [
-            "docker",
-            "build",
-            "--build-arg",
-            f"PYTHON_IMAGE_TAG={python_image_tag}",
-            "--tag",
-            image,
-            "--file",
-            str(dockerfile),
-            str(dockerfile.parent),
-        ],
-        check=True,
-    )
-    return image
+    return build_docker_image(image, dockerfile, build_args={"PYTHON_IMAGE_TAG": python_image_tag})
 
 
 def remove_leftover_containers() -> int:
