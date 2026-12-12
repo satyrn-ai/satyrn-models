@@ -1,6 +1,7 @@
 """The agent-behaviour eval: satyrn-evals tasks run with the recorded agent tools, scored on tool use and stopping."""
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -519,3 +520,64 @@ def test_clip_output_truncates_middle_over_max_output() -> None:
     tail = "Z" * (MAX_OUTPUT // 2)
     clipped = clip_output(head + "M" * 500 + tail)
     assert clipped == f"{head}\n...[500 characters cut]...\n{tail}"
+
+
+def with_manifest(task: Path, **settings) -> Path:
+    """Add settings to a task folder's manifest."""
+    manifest = json.loads((task / "manifest.json").read_text())
+    (task / "manifest.json").write_text(json.dumps(manifest | settings))
+    return task
+
+
+def answer(text: str) -> ModelOutput:
+    return ModelOutput.from_content("mockllm/model", text)
+
+
+def write_solution() -> ModelOutput:
+    return ModelOutput.for_tool_call("mockllm/model", "write", {"path": "solution.py", "content": SOLVED})
+
+
+def test_a_question_gets_the_scripted_reply_and_the_sample_continues(tmp_path: Path) -> None:
+    """When the model stops with a matching message, the user's reply is sent and the model can act on it."""
+    with_manifest(make_task(tmp_path), user_replies=[{"if_matches": r"\?", "say": "Double it, please."}])
+    log = run_mock(tmp_path, [answer("Should it double or triple?"), write_solution(), answer("Done, it doubles.")])
+    value, run = scored(log)
+    assert [m.role for m in log.samples[0].messages] == [
+        "system",
+        "user",
+        "assistant",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+    ]
+    assert log.samples[0].messages[3].text == "Double it, please."
+    assert (value["solved"], value["self_stop"], run["turns"]) == (1, 1, 3)
+
+
+def test_a_message_that_does_not_match_gets_no_reply(tmp_path: Path) -> None:
+    """A model that stops without asking just stops; the reply is not volunteered."""
+    with_manifest(make_task(tmp_path), user_replies=[{"if_matches": r"\?", "say": "Double it, please."}])
+    log = run_mock(tmp_path, [answer("I left it as it was.")])
+    value, run = scored(log)
+    assert (run["ending"], value["solved"], len(log.samples[0].messages)) == ("stopped", 0, 3)
+
+
+def test_each_reply_is_sent_once(tmp_path: Path) -> None:
+    """A second question after the only reply ends the sample like any other stop."""
+    with_manifest(make_task(tmp_path), user_replies=[{"if_matches": r"\?", "say": "Double it, please."}])
+    log = run_mock(tmp_path, [answer("Double or triple?"), answer("Are you sure?")])
+    _value, run = scored(log)
+    assert (run["ending"], run["turns"], len(log.samples[0].messages)) == ("stopped", 2, 5)
+
+
+def test_the_final_message_must_match_to_count_as_solved(tmp_path: Path) -> None:
+    """A task can require something of the model's last message, such as a question."""
+    task = with_manifest(make_judgement_task(tmp_path), final_message={"must_match": [r"\?"]})
+    value, run = scored(run_mock(tmp_path, [answer("Which value would you like?")]))
+    assert (run["final_message_problems"], value["solved"]) == ([], 1)
+    shutil.rmtree(task)
+    with_manifest(make_judgement_task(tmp_path), final_message={"must_match": [r"\?"]})
+    value, run = scored(run_mock(tmp_path, [answer("Done, I set it to 50.")]))
+    assert run["final_message_problems"] == [r"lacks /\?/"]
+    assert (value["solved"], value["clean"]) == (0, 0)
