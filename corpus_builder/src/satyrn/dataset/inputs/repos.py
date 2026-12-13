@@ -67,7 +67,7 @@ class GitHubRepo:
         """Yield an authenticated PyGithub client, suppressing GithubException."""
         token = os.environ.get("GITHUB_TOKEN")
         auth = Auth.Token(token) if token else None
-        with Github(auth=auth) as client:
+        with Github(auth=auth, retry=None) as client:
             try:
                 yield client
             except GithubException:
@@ -76,7 +76,7 @@ class GitHubRepo:
     def fetch_pull_request_description(self, pull_request_number: int) -> str | None:
         """Return the GitHub PR title and body, or None if unavailable."""
         with self.github_client() as client:
-            pull_request = client.get_repo(self.slug).get_pull(pull_request_number)
+            pull_request = client.get_repo(self.slug, lazy=True).get_pull(pull_request_number)
             title = (pull_request.title or "").strip()
             body = (pull_request.body or "").strip()
             if body:
