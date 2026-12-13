@@ -11,5 +11,5 @@ ARG INSTALL_CMD
 ENV VIRTUAL_ENV=/opt/venv \
     PATH=/opt/venv/bin:${PATH} \
     PYTHONDONTWRITEBYTECODE=1
-RUN bash -ec "$INSTALL_CMD"
+RUN --mount=type=cache,target=/root/.cache/uv bash -ec "$INSTALL_CMD"
 COPY prepare_pr.sh /opt/pr_sft/prepare_pr.sh

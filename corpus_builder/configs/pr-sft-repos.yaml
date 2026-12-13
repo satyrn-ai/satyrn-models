@@ -3,7 +3,7 @@ mlflow:
   base_image: satyrn-pi-harness:3.14
   tests_timeout: 120
   install_cmd: >-
-    uv pip install --no-cache
+    uv pip install
     -e ".[extras,gateway,genai,auth,mcp]"
     -r requirements/test-requirements.txt
   code:
@@ -18,7 +18,7 @@ mlflow:
 
 httpx:
   repo: https://github.com/encode/httpx
-  install_cmd: 'uv pip install --no-cache --python /opt/venv/bin/python -r requirements.txt'
+  install_cmd: 'uv pip install -r requirements.txt'
   code:
     - httpx/
   tests:
@@ -26,7 +26,12 @@ httpx:
 
 fastapi:
   repo: https://github.com/fastapi/fastapi
-  install_cmd: 'uv pip install --no-cache --python /opt/venv/bin/python -e ".[all]" --group tests'
+  install_cmd: >-
+    if [ -f requirements-tests.txt ]; then
+      uv pip install -e ".[all]" -r requirements-tests.txt;
+    else
+      uv pip install -e ".[all]" --group tests;
+    fi
   code:
     - fastapi/
   tests:
