@@ -11,15 +11,19 @@ from pathlib import Path
 from satyrn.dataset.harness.utils import File, check_prerequisites, write_workspace
 from satyrn.dataset.utils.container import DockerContainer, build_python_image, gvisor_available
 
+PI_IMAGE_NAME = "satyrn-pi-harness"
 PI_PYTHON_VERSION = "3.15"
-PI_IMAGE = f"satyrn-pi-harness:{PI_PYTHON_VERSION}"
+PI_IMAGE = f"{PI_IMAGE_NAME}:{PI_PYTHON_VERSION}"
 PI_DOCKERFILE = Path(__file__).with_name("Dockerfile")
 PI_EXTENSION = Path(__file__).with_name("render-payload.ts")
 
 
-def build_pi_image() -> str:
+def build_pi_image(image: str = PI_IMAGE) -> str:
     """Build and return the Pi image if needed."""
-    return build_python_image(PI_IMAGE, PI_DOCKERFILE, PI_PYTHON_VERSION)
+    if not image.startswith(PI_IMAGE_NAME):
+        raise ValueError(f"Expected {PI_IMAGE_NAME}:<python_version>, got {image!r}")
+    python_version = image.removeprefix(f"{PI_IMAGE_NAME}:")
+    return build_python_image(image, PI_DOCKERFILE, python_version)
 
 
 class PiHarness:

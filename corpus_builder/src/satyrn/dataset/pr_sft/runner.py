@@ -6,7 +6,7 @@ from shutil import copyfile
 from tempfile import TemporaryDirectory
 from typing import Self
 
-from satyrn.dataset.harness.pi.harness import PiHarness, build_pi_image
+from satyrn.dataset.harness.pi.harness import PI_IMAGE, PiHarness, build_pi_image
 from satyrn.dataset.inputs.repos import ClonedRepo
 from satyrn.dataset.pr_sft.repos import PullRequestCommit, RepoConfig
 from satyrn.dataset.utils.container import DockerContainer, build_docker_image, docker_image_exists
@@ -88,12 +88,12 @@ class TddPiHarness(PiHarness):
 
 def build_tdd_image(config: RepoConfig, repository: ClonedRepo) -> str:
     """Build the target image on demand and return its image reference."""
-    image = f"satyrn-pr-sft-{config.name}:latest"
+    image = config.image
     if docker_image_exists(image):
         return image
 
-    if (base_image := config.base_image) is None:
-        base_image = build_pi_image()
+    target_base = config.base_image if config.base_image is not None else PI_IMAGE
+    base_image = build_pi_image(target_base)
     dockerfile = Path(__file__).with_name("docker") / "tdd.dockerfile"
     with TemporaryDirectory() as directory:
         context = Path(directory)

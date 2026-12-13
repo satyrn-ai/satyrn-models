@@ -18,7 +18,11 @@ mlflow:
 
 httpx:
   repo: https://github.com/encode/httpx
-  install_cmd: 'uv pip install -r requirements.txt'
+  base_image: satyrn-pi-harness:3.12
+  tests_timeout: 120
+  install_cmd: |
+    uv pip install -r requirements.txt
+    uv pip install "pytest>=7.4" "trio>=0.25" "pytest-trio>=0.8"
   code:
     - httpx/
   tests:

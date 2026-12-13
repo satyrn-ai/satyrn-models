@@ -8,6 +8,7 @@ from typing import Self
 import click
 from git import Repo
 
+from satyrn.dataset.harness.pi.harness import PI_IMAGE
 from satyrn.dataset.inputs.repos import ClonedRepo, GitHubRepo
 from satyrn.dataset.inputs.utils import DATASETS_DIRECTORY, load_manifest
 
@@ -40,7 +41,9 @@ class RepoConfig:
     @property
     def image(self) -> str:
         """Return the Docker image tag for this repository."""
-        return f"satyrn-pr-sft-{self.name}:latest"
+        base_image = self.base_image or PI_IMAGE
+        _, tag = base_image.split(":")
+        return f"satyrn-pr-sft-{self.name}:{tag}"
 
     @classmethod
     def load_manifest(cls) -> dict[str, Self]:
