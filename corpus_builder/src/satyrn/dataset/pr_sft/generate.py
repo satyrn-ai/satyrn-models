@@ -1,17 +1,25 @@
 """Generate agentic SFT examples from pull requests."""
 
+import json
+import logging
+import os
 import re
+import subprocess
+import traceback
 from pathlib import Path
 
 import click
 
+from satyrn.dataset.agentic_sft import extract_session
 from satyrn.dataset.inputs.repos import ClonedRepo
 from satyrn.dataset.llm.context import Context
 from satyrn.dataset.llm.models import Model, get_llm, model_option
 from satyrn.dataset.pr_sft.repos import CommitDiff, PullRequestCommit, RepoConfig, clone_repository
-from satyrn.dataset.pr_sft.runner import TddRunner, build_tdd_image
+from satyrn.dataset.pr_sft.runner import TddContainer, TddPiHarness, build_tdd_image
 from satyrn.dataset.utils.dataset_io import output_options
 from satyrn.dataset.utils.generation import PullRequestIdea, generate_dataset, load_ideas
+
+logger = logging.getLogger(__name__)
 
 TDD_SYSTEM_PROMPT = """
 You write concise, realistic Test-Driven Development (TDD) task prompts for an autonomous coding
@@ -113,17 +121,60 @@ def build_dataset_line(
     model: Model,
     idea: PullRequestIdea,
     repository: ClonedRepo,
-    runner: TddRunner,
+    config: RepoConfig,
+    agent_model: str,
+    sessions_directory: Path | None,
 ) -> dict | None:
     """Generate a task and return the agent's successful session."""
     commit = PullRequestCommit(repository, idea.commit_sha, idea.pull_request_number)
     commit_diff = commit.extract_diffs()
-    if not commit_diff.test_files:
+    test_files = commit_diff.test_files
+    if not test_files:
         return None
     pytest_k_expression = extract_changed_test_names(commit_diff.test_diff)
-    description = commit.fetch_description()
-    task_prompt = generate_tdd_task_prompt(model, description, commit_diff, pytest_k_expression)
-    return runner.agent_run(commit, task_prompt, commit_diff.test_files, pytest_k_expression)
+    pr_id = f"#{commit.pull_request_number}" if commit.pull_request_number is not None else commit.commit_sha[:7]
+    subject = repository.commit_message(commit.commit_sha).splitlines()[0]
+    logger.info("Running %s: %s", pr_id, subject)
+
+    expected_hashes = commit.compute_test_hashes(test_files)
+    container = TddContainer(config.image)
+    try:
+        with TddPiHarness(container, agent_model) as harness:
+            container.prepare(commit, config.install_cmd)
+            baseline = container.run_tests(test_files, pytest_k_expression, config.tests_timeout)
+            if baseline.returncode == 0:
+                logger.info("%s [baseline] tests already pass", pr_id)
+                return None
+            description = commit.fetch_description()
+            task_prompt = generate_tdd_task_prompt(model, description, commit_diff, pytest_k_expression)
+            logger.info("%s [agent] started", pr_id)
+            harness.agent_run(task_prompt)
+            if not container.verify_test_hashes(expected_hashes):
+                logger.warning("%s [verify_tests] test contents changed", pr_id)
+                return None
+            result = container.run_tests(test_files, pytest_k_expression, config.tests_timeout)
+            if result.returncode:
+                logger.info(
+                    "%s [eval] tests failed (exit %s)\n%s\n%s", pr_id, result.returncode, result.stdout, result.stderr
+                )
+                return None
+            payload = json.loads(harness.render_session())
+            if os.environ["DEEPSEEK_API_KEY"] in json.dumps(payload):
+                raise ValueError("The agent session contains the API key")
+            prompt, completion = extract_session(payload["messages"], task_prompt)
+            if sessions_directory is not None:
+                prefix = "commit"
+                if commit.pull_request_number is not None:
+                    prefix = f"pr{commit.pull_request_number}"
+                destination = sessions_directory / f"{prefix}_{commit.commit_sha}.jsonl"
+                harness.save_session(destination)
+            logger.info("%s [done] ok", pr_id)
+            return {"prompt": prompt, "completion": completion, "tools": payload["tools"]}
+    except (RuntimeError, ValueError, subprocess.SubprocessError) as error:
+        call = traceback.extract_tb(error.__traceback__)[0]
+        reason = f"timed out after {error.timeout:g}s" if isinstance(error, subprocess.TimeoutExpired) else error
+        logger.warning("%s [%s] %s", pr_id, call.line, reason)
+        return None
 
 
 @click.command("pr-sft")
@@ -134,7 +185,6 @@ def build_dataset_line(
 @click.option("--workers", type=click.IntRange(min=1), default=1, show_default=True)
 @click.option("--limit", type=click.IntRange(min=1), default=None)
 @click.option("--preview", is_flag=True, default=False)
-@click.option("--max-baseline-seconds", type=click.IntRange(min=5), default=60, show_default=True)
 @click.option(
     "--sessions-directory",
     default=None,
@@ -148,25 +198,21 @@ def main(
     workers: int,
     limit: int | None,
     preview: bool,
-    max_baseline_seconds: int,
     sessions_directory: Path | None,
 ) -> None:
     """Generate agentic SFT examples from pull request ideas."""
     model = get_llm("deepseek", model_name)
     targets = {idea.target for idea in load_ideas(ideas_path, "pr-sft") if isinstance(idea, PullRequestIdea)}
-    runners: dict[str, tuple[ClonedRepo, TddRunner]] = {}
+    repos_by_target: dict[str, tuple[ClonedRepo, RepoConfig]] = {}
     for target in sorted(targets):
         config = RepoConfig.get(target)
         repository = clone_repository(config.repo)
-        image = build_tdd_image(config, repository)
-        runners[target] = (
-            repository,
-            TddRunner(image, agent_model, config.install_cmd, sessions_directory, max_baseline_seconds),
-        )
+        build_tdd_image(config, repository)
+        repos_by_target[target] = (repository, config)
 
     def process_idea(idea: PullRequestIdea) -> dict | None:
-        repository, runner = runners[idea.target]
-        return build_dataset_line(model, idea, repository, runner)
+        repository, config = repos_by_target[idea.target]
+        return build_dataset_line(model, idea, repository, config, agent_model, sessions_directory)
 
     generate_dataset(
         ideas_path,

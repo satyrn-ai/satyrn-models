@@ -1,6 +1,7 @@
 mlflow:
   repo: https://github.com/mlflow/mlflow
   base_image: satyrn-pi-harness:3.14
+  tests_timeout: 120
   install_cmd: >-
     uv pip install --no-cache
     -e ".[extras,gateway,genai,auth,mcp]"

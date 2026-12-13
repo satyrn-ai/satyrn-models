@@ -35,6 +35,12 @@ class RepoConfig:
     tests: tuple[str, ...]
     dockerfile: str | None = None
     base_image: str | None = None
+    tests_timeout: int = 60
+
+    @property
+    def image(self) -> str:
+        """Return the Docker image tag for this repository."""
+        return f"satyrn-pr-sft-{self.name}:latest"
 
     @classmethod
     def load_manifest(cls) -> dict[str, Self]:
@@ -51,6 +57,7 @@ class RepoConfig:
                 tests=tuple(entry["tests"]),
                 dockerfile=entry.get("dockerfile"),
                 base_image=entry.get("base_image"),
+                tests_timeout=entry.get("tests_timeout", 60),
             )
         return configs
 
