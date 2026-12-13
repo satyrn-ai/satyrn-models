@@ -5,10 +5,12 @@ import os
 import re
 import shutil
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from git import GitCommandError, Repo
+from git import Commit, GitCommandError, Repo
+from github import Auth, Github, GithubException
 
 from satyrn.dataset.inputs.utils import load_manifest
 
@@ -43,9 +45,44 @@ class GitHubRepo:
         return replace(repo, includes=includes, excludes=excludes)
 
     @property
+    def slug(self) -> str:
+        """Return owner/name."""
+        return f"{self.owner}/{self.name}"
+
+    @property
     def clone_url(self) -> str:
         """Return the HTTPS git clone URL."""
-        return f"https://github.com/{self.owner}/{self.name}.git"
+        return f"https://github.com/{self.slug}.git"
+
+    def clone(self, destination: Path) -> "ClonedRepo":
+        """Clone this repository into destination if needed and return a ClonedRepo."""
+        if (destination / ".git").exists():
+            return ClonedRepo(destination)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        Repo.clone_from(self.clone_url, destination)
+        return ClonedRepo(destination)
+
+    @contextmanager
+    def github_client(self) -> Iterator[Github]:
+        """Yield an authenticated PyGithub client, suppressing GithubException."""
+        token = os.environ.get("GITHUB_TOKEN")
+        auth = Auth.Token(token) if token else None
+        with Github(auth=auth) as client:
+            try:
+                yield client
+            except GithubException:
+                return
+
+    def fetch_pull_request_description(self, pull_request_number: int) -> str | None:
+        """Return the GitHub PR title and body, or None if unavailable."""
+        with self.github_client() as client:
+            pull_request = client.get_repo(self.slug).get_pull(pull_request_number)
+            title = (pull_request.title or "").strip()
+            body = (pull_request.body or "").strip()
+            if body:
+                return f"{title}\n\n{body}"
+            return title or None
+        return None
 
     def shallow_clone(self, destination: Path) -> "ClonedRepo | None":
         """Shallow-clone this repository at ref into destination; return None if already present."""
@@ -113,6 +150,18 @@ class ClonedRepo:
     def version(self) -> str:
         """Return the tag or short commit SHA describing HEAD."""
         return Repo(self.path).git.describe("--tags", "--always")
+
+    def stage_local_clone(self, destination: Path) -> None:
+        """Create an isolated local git clone at destination without hardlinks."""
+        Repo.clone_from(str(self.path), destination, no_hardlinks=True)
+
+    def commits(self, max_commits: int, since: str | None = None) -> Iterator[Commit]:
+        """Yield recent non-merge commits, newest first."""
+        yield from Repo(self.path).iter_commits(max_count=max_commits, no_merges=True, since=since)
+
+    def commit_message(self, commit_sha: str) -> str:
+        """Return the stripped commit message for commit_sha."""
+        return str(Repo(self.path).commit(commit_sha).message).strip()
 
     def files(self) -> Iterator[Path]:
         """Yield non-.git files under this repository in sorted order."""

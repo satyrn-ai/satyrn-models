@@ -16,7 +16,7 @@ from satyrn.dataset.utils.dataset_io import (
     stable_hash,
     write_jsonl_file,
 )
-from satyrn.dataset.utils.generation import Idea, idea_hash
+from satyrn.dataset.utils.generation import Idea
 
 
 def test_stable_hash_returns_ten_hex_characters() -> None:
@@ -32,10 +32,10 @@ def test_stable_hash_is_deterministic_and_sensitive_to_boundaries() -> None:
     assert stable_hash("a", 1) != stable_hash("a", 2)
 
 
-def test_stable_hash_matches_idea_hash() -> None:
+def test_stable_hash_matches_idea_identifier() -> None:
     idea = Idea(Path("docs/PEP750.rst"), "Use t-strings", "3.15", "sft")
 
-    assert stable_hash(idea.doc_path, idea.python_version, idea.description) == idea_hash(idea)
+    assert stable_hash(idea.doc_path, idea.python_version, idea.description) == idea.identifier()
 
 
 def make_output_command(received: list[Path]) -> click.Command:

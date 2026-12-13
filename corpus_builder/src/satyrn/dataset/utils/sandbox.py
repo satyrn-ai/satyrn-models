@@ -7,7 +7,7 @@ from pathlib import Path
 from satyrn.dataset.utils.container import (
     SANDBOX_LABEL_NAME,
     DockerContainer,
-    build_docker_image,
+    build_python_image,
     docker_available,
     gvisor_available,
 )
@@ -36,7 +36,7 @@ def truncate(text: str, limit: int = MAX_OUTPUT_CHARACTERS) -> str:
 
 def build_sandbox_image(python_version: str) -> str:
     """Build and return the project sandbox image for python_version if needed."""
-    return build_docker_image(f"{SANDBOX_LABEL_NAME}:{python_version}", SANDBOX_DOCKERFILE, python_version)
+    return build_python_image(f"{SANDBOX_LABEL_NAME}:{python_version}", SANDBOX_DOCKERFILE, python_version)
 
 
 class Sandbox:

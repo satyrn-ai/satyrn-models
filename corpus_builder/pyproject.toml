@@ -9,6 +9,7 @@ dependencies = [
     "GitPython",
     "jsonschema",
     "openai",
+    "PyGithub",
     "python-dotenv",
     "pyyaml",
     "rich",
