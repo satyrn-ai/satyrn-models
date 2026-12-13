@@ -159,6 +159,14 @@ class ClonedRepo:
         """Yield recent non-merge commits, newest first."""
         yield from Repo(self.path).iter_commits(max_count=max_commits, no_merges=True, since=since)
 
+    def commit_count(self, since: str | None = None) -> int:
+        """Count non-merge commits."""
+        arguments = ["--count", "--no-merges"]
+        if since is not None:
+            arguments.append(f"--since={since}")
+        arguments.append("HEAD")
+        return int(Repo(self.path).git.rev_list(*arguments))
+
     def commit_message(self, commit_sha: str) -> str:
         """Return the stripped commit message for commit_sha."""
         return str(Repo(self.path).commit(commit_sha).message).strip()
