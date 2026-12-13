@@ -96,7 +96,7 @@ def test_ideas_command_writes_one_line_per_idea(tmp_path: Path, monkeypatch: pyt
 
     result = CliRunner().invoke(
         ideas.main,
-        ["-i", str(doc), "-o", str(output), "--python-version", "3.15", "--kind", kind],
+        [kind, "-i", str(doc), "-o", str(output), "--python-version", "3.15"],
     )
 
     assert result.exit_code == 0, result.output
@@ -116,7 +116,7 @@ def test_ideas_command_uses_a_different_prompt_per_kind(tmp_path: Path, monkeypa
     for kind in ("sft", "rl", "agentic-sft", "use-case"):
         result = CliRunner().invoke(
             ideas.main,
-            ["-i", str(doc), "-o", str(tmp_path / f"{kind}.jsonl"), "--python-version", "3.15", "--kind", kind],
+            [kind, "-i", str(doc), "-o", str(tmp_path / f"{kind}.jsonl"), "--python-version", "3.15"],
         )
         assert result.exit_code == 0, result.output
 
@@ -128,24 +128,9 @@ def test_ideas_command_uses_a_different_prompt_per_kind(tmp_path: Path, monkeypa
     assert all("Python version 3.15" in prompt for prompt in model.prompts)
 
 
-def test_ideas_command_accepts_kind_in_any_case(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    doc = tmp_path / "PEP750.rst"
-    doc.write_text("documentation", encoding="utf-8")
-    output = tmp_path / "ideas.jsonl"
-    monkeypatch.setattr(ideas, "get_llm", lambda *args, **kwargs: StubModel({"ideas": ["first"]}))
-
-    result = CliRunner().invoke(
-        ideas.main,
-        ["-i", str(doc), "-o", str(output), "--python-version", "3.15", "--kind", "RL"],
-    )
-
-    assert result.exit_code == 0, result.output
-    assert json.loads(output.read_text(encoding="utf-8"))["kind"] == "rl"
-
-
-@pytest.mark.parametrize("extra_arguments", [[], ["--kind", "cpt"]])
+@pytest.mark.parametrize("subcommand", [[], ["cpt"]])
 def test_ideas_command_requires_a_valid_kind(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, extra_arguments: list[str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, subcommand: list[str]
 ) -> None:
     doc = tmp_path / "PEP750.rst"
     doc.write_text("documentation", encoding="utf-8")
@@ -153,7 +138,7 @@ def test_ideas_command_requires_a_valid_kind(
 
     result = CliRunner().invoke(
         ideas.main,
-        ["-i", str(doc), "-o", str(tmp_path / "ideas.jsonl"), "--python-version", "3.15", *extra_arguments],
+        [*subcommand, "-i", str(doc), "-o", str(tmp_path / "ideas.jsonl"), "--python-version", "3.15"],
     )
 
     assert result.exit_code != 0
@@ -170,7 +155,7 @@ def test_ideas_command_skips_document_on_schema_validation_error(
 
     result = CliRunner().invoke(
         ideas.main,
-        ["-i", str(doc), "-o", str(output), "--python-version", "3.15", "--kind", "sft"],
+        ["sft", "-i", str(doc), "-o", str(output), "--python-version", "3.15"],
     )
 
     # A single unparseable document must not abort the run or create a file.
@@ -187,7 +172,7 @@ def test_ideas_command_preview_prints_ideas(tmp_path: Path, monkeypatch: pytest.
 
     result = CliRunner().invoke(
         ideas.main,
-        ["-i", str(doc), "-o", str(output), "--python-version", "3.15", "--kind", "sft", "--preview"],
+        ["sft", "-i", str(doc), "-o", str(output), "--python-version", "3.15", "--preview"],
     )
 
     assert result.exit_code == 0, result.output
@@ -202,7 +187,7 @@ def test_ideas_command_rejects_non_jsonl_output(tmp_path: Path, monkeypatch: pyt
 
     result = CliRunner().invoke(
         ideas.main,
-        ["-i", str(doc), "-o", str(tmp_path / "ideas.txt"), "--python-version", "3.15", "--kind", "sft"],
+        ["sft", "-i", str(doc), "-o", str(tmp_path / "ideas.txt"), "--python-version", "3.15"],
     )
 
     assert result.exit_code != 0
@@ -218,14 +203,14 @@ def test_ideas_command_overwrite_and_append(tmp_path: Path, monkeypatch: pytest.
 
     append_result = CliRunner().invoke(
         ideas.main,
-        ["-i", str(doc), "-o", str(output), "--python-version", "3.15", "--kind", "sft", "--append"],
+        ["sft", "-i", str(doc), "-o", str(output), "--python-version", "3.15", "--append"],
     )
     assert append_result.exit_code == 0, append_result.output
     assert len(output.read_text(encoding="utf-8").splitlines()) == 2
 
     overwrite_result = CliRunner().invoke(
         ideas.main,
-        ["-i", str(doc), "-o", str(output), "--python-version", "3.15", "--kind", "sft", "--overwrite"],
+        ["sft", "-i", str(doc), "-o", str(output), "--python-version", "3.15", "--overwrite"],
     )
     assert overwrite_result.exit_code == 0, overwrite_result.output
     assert len(output.read_text(encoding="utf-8").splitlines()) == 1
@@ -247,7 +232,7 @@ def test_ideas_command_uses_llm_model_name_environment_override(
 
     result = CliRunner().invoke(
         ideas.main,
-        ["-i", str(doc), "-o", str(tmp_path / "ideas.jsonl"), "--python-version", "3.15", "--kind", "sft"],
+        ["sft", "-i", str(doc), "-o", str(tmp_path / "ideas.jsonl"), "--python-version", "3.15"],
     )
 
     assert result.exit_code == 0, result.output
@@ -267,7 +252,7 @@ def test_ideas_command_generates_from_every_rst_in_directory(tmp_path: Path, mon
 
     result = CliRunner().invoke(
         ideas.main,
-        ["-i", str(docs), "-o", str(output), "--python-version", "3.15", "--kind", "sft"],
+        ["sft", "-i", str(docs), "-o", str(output), "--python-version", "3.15"],
     )
 
     assert result.exit_code == 0, result.output
