@@ -255,7 +255,7 @@ class ClonedRepo:
 
 @dataclass(frozen=True, slots=True)
 class RepoSection:
-    """Curated group of GitHub repositories from sources-code.yaml."""
+    """Curated group of GitHub repositories from cpt-repos.yaml."""
 
     name: str
     repos: tuple[GitHubRepo, ...]
@@ -272,8 +272,8 @@ class RepoSection:
 
 
 def load_repo_sections() -> dict[str, RepoSection]:
-    """Load curated repository sections from sources-code.yaml."""
-    raw_sections = load_manifest("sources-code.yaml")
+    """Load curated repository sections from cpt-repos.yaml."""
+    raw_sections = load_manifest("cpt-repos.yaml")
     sections = {
         section_name: RepoSection(
             name=section_name,
