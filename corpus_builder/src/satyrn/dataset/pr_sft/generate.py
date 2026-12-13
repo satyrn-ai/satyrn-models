@@ -145,6 +145,10 @@ def build_dataset_line(
             if baseline.returncode == 0:
                 logger.info("%s [baseline] tests already pass", pr_id)
                 return None
+            if baseline.returncode != 1:
+                output = baseline.stderr or baseline.stdout
+                logger.warning("%s [baseline] failed to run (exit %s)\n%s", pr_id, baseline.returncode, output)
+                return None
             description = commit.fetch_description()
             task_prompt = generate_tdd_task_prompt(model, description, commit_diff, pytest_k_expression)
             logger.info("%s [agent] started", pr_id)
