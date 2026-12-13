@@ -52,7 +52,6 @@ class Idea:
     python_version: str
     kind: IdeaKind
 
-
     @classmethod
     def from_dict(cls, record: dict) -> Self:
         """Create an idea from a JSON record."""

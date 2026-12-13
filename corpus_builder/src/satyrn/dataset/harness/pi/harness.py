@@ -79,8 +79,15 @@ class PiHarness:
     def start_pi(self, command: list[str], session_args: list[str]) -> None:
         """Launch Pi in RPC mode inside the running container."""
         arguments = [
-            *command, "--mode", "rpc", *session_args, *self.extension_args,
-            "--no-skills", "--no-context-files", "--model", self.model,
+            *command,
+            "--mode",
+            "rpc",
+            *session_args,
+            *self.extension_args,
+            "--no-skills",
+            "--no-context-files",
+            "--model",
+            self.model,
         ]
         self.process = self.container.popen(arguments)
 
