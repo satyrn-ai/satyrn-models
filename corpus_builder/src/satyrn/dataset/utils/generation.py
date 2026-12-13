@@ -148,7 +148,11 @@ def generate_dataset(
     logger.info("Loaded %d ideas", len(ideas))
 
     with container_cleanup():
-        for idea, dataset_line in run_parallel(ideas, build_line, workers):
-            output.write(idea.identifier(), dataset_line)
-            if preview and dataset_line is not None:
-                print_dataset_line(dataset_line)
+        try:
+            for idea, dataset_line in run_parallel(ideas, build_line, workers):
+                output.write(idea.identifier(), dataset_line)
+                if preview and dataset_line is not None:
+                    print_dataset_line(dataset_line)
+        except KeyboardInterrupt:
+            logger.warning("Interrupted by user")
+            raise
