@@ -93,6 +93,9 @@ satyrn-dataset rl    --ideas-path RL-IDEAS.jsonl --output FILE.jsonl        # Ev
 
 satyrn-dataset ideas agentic-sft --input PATH --output AGENTIC-IDEAS.jsonl   # Ideas for agentic SFT
 satyrn-dataset agentic-sft --ideas-path AGENTIC-IDEAS.jsonl --output FILE.jsonl     # Agentic multi-turn SFT
+
+satyrn-dataset ideas pr-sft --input TARGET --output PR-IDEAS.jsonl           # Ideas from repository PRs
+satyrn-dataset pr-sft --ideas-path PR-IDEAS.jsonl --output FILE.jsonl        # Agentic TDD SFT from PRs
 ```
 
 Pass `--limit` to a dataset generating command to process only the first N ideas.
@@ -108,7 +111,7 @@ Pass `--limit` to a dataset generating command to process only the first N ideas
 
 ### Generate ideas
 
-`ideas` asks an LLM to propose up to 50 distinct ideas for each source document, shaped by the subcommand (`sft`, `rl`, `agentic-sft`, or `use-case`).
+`ideas` generates ideas from source documents (`sft`, `rl`, `agentic-sft`, `use-case`) or repository pull requests (`pr-sft`).
 Each row of `--output` holds one idea:
 
 - `description`: what the example or task should demonstrate;

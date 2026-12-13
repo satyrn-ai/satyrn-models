@@ -86,12 +86,20 @@ def test_load_ideas_empty_file(tmp_path: Path) -> None:
 def test_load_pull_request_ideas(tmp_path: Path) -> None:
     path = write_ideas_file(
         tmp_path / "ideas.jsonl",
-        [{"commit_sha": "abc123", "pull_request_number": 42, "subject": "Update behavior", "kind": "pr-sft"}],
+        [
+            {
+                "target": "mlflow",
+                "commit_sha": "abc123",
+                "pull_request_number": 42,
+                "subject": "Update behavior",
+                "kind": "pr-sft",
+            }
+        ],
     )
 
     loaded = load_ideas(path, "pr-sft")
 
-    assert loaded == [PullRequestIdea("abc123", 42)]
+    assert loaded == [PullRequestIdea("mlflow", "abc123", 42)]
     assert loaded[0].identifier() == "abc123"
 
 

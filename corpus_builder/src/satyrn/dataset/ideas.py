@@ -10,6 +10,7 @@ import click
 from satyrn.dataset.agentic_sft import MIN_INITIAL_FILE_LENGTH
 from satyrn.dataset.llm.context import Context
 from satyrn.dataset.llm.models import Model, SchemaValidationError, get_llm, model_option
+from satyrn.dataset.pr_sft import ideas as pr_sft_ideas
 from satyrn.dataset.utils.concurrency import run_parallel
 from satyrn.dataset.utils.dataset_io import output_options, write_jsonl_file
 from satyrn.dataset.utils.generation import (
@@ -220,3 +221,6 @@ class IdeasGroup(click.Group):
 @click.group("ideas", cls=IdeasGroup)
 def main() -> None:
     """Generate ideas for dataset examples."""
+
+
+main.add_command(pr_sft_ideas.main)

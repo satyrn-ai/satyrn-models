@@ -1,0 +1,32 @@
+mlflow:
+  repo: https://github.com/mlflow/mlflow
+  base_image: satyrn-pi-harness:3.14
+  install_cmd: >-
+    uv pip install --no-cache
+    -e ".[extras,gateway,genai,auth,mcp]"
+    -r requirements/test-requirements.txt
+  code:
+    - mlflow/gateway/app.py
+    - mlflow/genai/agent_server/server.py
+    - mlflow/pyfunc/scoring_server/__init__.py
+    - mlflow/server/
+  excluded_code:
+    - mlflow/server/js/
+  tests:
+    - tests/
+
+httpx:
+  repo: https://github.com/encode/httpx
+  install_cmd: 'uv pip install --no-cache --python /opt/venv/bin/python -r requirements.txt'
+  code:
+    - httpx/
+  tests:
+    - tests/
+
+fastapi:
+  repo: https://github.com/fastapi/fastapi
+  install_cmd: 'uv pip install --no-cache --python /opt/venv/bin/python -e ".[all]" --group tests'
+  code:
+    - fastapi/
+  tests:
+    - tests/

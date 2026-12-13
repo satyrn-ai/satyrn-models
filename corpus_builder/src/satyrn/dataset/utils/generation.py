@@ -81,6 +81,7 @@ class Idea:
 class PullRequestIdea:
     """A pull request commit selected for generation."""
 
+    target: str
     commit_sha: str
     pull_request_number: int | None
 
@@ -88,6 +89,7 @@ class PullRequestIdea:
     def from_dict(cls, record: dict) -> Self:
         """Create an idea from a JSON record."""
         return cls(
+            target=record["target"],
             commit_sha=record["commit_sha"],
             pull_request_number=record.get("pull_request_number"),
         )
