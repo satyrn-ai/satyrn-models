@@ -147,58 +147,76 @@ def generate_ideas(model: Model, doc_path: Path, python_version: str, kind: Idea
     return [Idea(doc_path, description, python_version, kind) for description in response["ideas"]]
 
 
-@click.command("ideas")
-@click.option(
-    "-i",
-    "--input",
-    "input_path",
-    type=click.Path(exists=True, path_type=Path),
-    required=True,
-    help="Directory of source material to draw from, or a single doc file.",
-)
-@output_options
-@click.option("--python-version", required=True, help='Python version the ideas address, e.g. "3.15".')
-@click.option(
-    "--kind",
-    type=click.Choice(IDEAS_PROMPTS_AND_RULES, case_sensitive=False),
-    required=True,
-    help="Kind of ideas to generate.",
-)
-@model_option
-@click.option("--preview", is_flag=True, default=False, help="Print each idea after it is saved.")
-@click.option("--workers", type=click.IntRange(min=1), default=1, help="Number of documents to process in parallel.")
-def main(
-    input_path: Path,
-    output_path: Path,
-    python_version: str,
-    kind: str,
-    model_name: str,
-    preview: bool,
-    workers: int,
-) -> None:
+def make_doc_ideas_command(kind: IdeaKind) -> click.Command:
+    """Return a Click command that generates ideas of the given kind."""
+
+    @click.command(kind)
+    @click.option(
+        "-i",
+        "--input",
+        "input_path",
+        type=click.Path(exists=True, path_type=Path),
+        required=True,
+        help="Directory of source material to draw from, or a single doc file.",
+    )
+    @output_options
+    @click.option("--python-version", required=True, help='Python version the ideas address, e.g. "3.15".')
+    @model_option
+    @click.option("--preview", is_flag=True, default=False, help="Print each idea after it is saved.")
+    @click.option(
+        "--workers", type=click.IntRange(min=1), default=1, help="Number of documents to process in parallel."
+    )
+    def command(
+        input_path: Path,
+        output_path: Path,
+        python_version: str,
+        model_name: str,
+        preview: bool,
+        workers: int,
+    ) -> None:
+        """Generate ideas for dataset examples."""
+        model = get_llm("deepseek", model_name)
+        input_docs = collect_input_docs(input_path)
+
+        def process_doc(doc_path: Path) -> list[Idea]:
+            """Generate and return the ideas for one source document."""
+            try:
+                doc_ideas = generate_ideas(model, doc_path, python_version, kind)
+            except SchemaValidationError:
+                # After repeated attempts, we did not get a response that satisfied the schema requirements
+                logger.warning("Failed to generate schema compliant output for %s", doc_path.name)
+                return []
+            logger.info("Generated %d ideas for %s", len(doc_ideas), doc_path.name)
+            return doc_ideas
+
+        for doc_path, doc_ideas in run_parallel(input_docs, process_doc, workers):
+            lines = []
+            for idea in doc_ideas:
+                idea_dict = asdict(idea)
+                idea_dict["doc_path"] = str(doc_path.absolute())
+                lines.append(idea_dict)
+            if lines:
+                write_jsonl_file(output_path, lines)
+            if preview and doc_ideas:
+                print_ideas(doc_ideas)
+
+    return command
+
+
+class IdeasGroup(click.Group):
+    """Click group exposing one subcommand per doc-idea kind."""
+
+    def list_commands(self, ctx: click.Context) -> list[str]:
+        """Return available idea subcommand names."""
+        return [*super().list_commands(ctx), *IDEAS_PROMPTS_AND_RULES]
+
+    def get_command(self, ctx: click.Context, cmd_name: str) -> click.Command | None:
+        """Return the subcommand for cmd_name."""
+        if cmd_name in IDEAS_PROMPTS_AND_RULES:
+            return make_doc_ideas_command(cmd_name)
+        return super().get_command(ctx, cmd_name)
+
+
+@click.group("ideas", cls=IdeasGroup)
+def main() -> None:
     """Generate ideas for dataset examples."""
-    model = get_llm("deepseek", model_name)
-
-    input_docs = collect_input_docs(input_path)
-
-    def process_doc(doc_path: Path) -> list[Idea]:
-        """Generate and return the ideas for one source document."""
-        try:
-            doc_ideas = generate_ideas(model, doc_path, python_version, kind)
-        except SchemaValidationError:
-            # After repeated attempts, we did not get a response that satisfied the schema requirements
-            logger.warning("Failed to generate schema compliant output for %s", doc_path.name)
-            return []
-        logger.info("Generated %d ideas for %s", len(doc_ideas), doc_path.name)
-        return doc_ideas
-
-    for doc_path, doc_ideas in run_parallel(input_docs, process_doc, workers):
-        lines = []
-        for idea in doc_ideas:
-            idea_dict = asdict(idea)
-            idea_dict["doc_path"] = str(doc_path.absolute())
-            lines.append(idea_dict)
-        if lines:
-            write_jsonl_file(output_path, lines)
-        if preview and doc_ideas:
-            print_ideas(doc_ideas)
