@@ -85,13 +85,13 @@ command then reads those ideas from `--ideas-path`. An ideas file can be reused 
 its command, but ideas of a specific `kind` are best suited for a particular generator command.
 
 ```sh
-satyrn-dataset ideas --kind sft --input PATH --output SFT-IDEAS.jsonl       # Ideas for SFT
+satyrn-dataset ideas sft --input PATH --output SFT-IDEAS.jsonl       # Ideas for SFT
 satyrn-dataset sft   --ideas-path SFT-IDEAS.jsonl --output FILE.jsonl       # Supervised Fine-Tuning (SFT)
 
-satyrn-dataset ideas --kind rl --input PATH --output RL-IDEAS.jsonl         # Ideas for RL
+satyrn-dataset ideas rl --input PATH --output RL-IDEAS.jsonl         # Ideas for RL
 satyrn-dataset rl    --ideas-path RL-IDEAS.jsonl --output FILE.jsonl        # Evaluation / Reinforcement Learning (RL)
 
-satyrn-dataset ideas --kind agentic-sft --input PATH --output AGENTIC-IDEAS.jsonl   # Ideas for agentic SFT
+satyrn-dataset ideas agentic-sft --input PATH --output AGENTIC-IDEAS.jsonl   # Ideas for agentic SFT
 satyrn-dataset agentic-sft --ideas-path AGENTIC-IDEAS.jsonl --output FILE.jsonl     # Agentic multi-turn SFT
 ```
 
@@ -108,7 +108,7 @@ Pass `--limit` to a dataset generating command to process only the first N ideas
 
 ### Generate ideas
 
-`ideas` asks an LLM to propose up to 50 distinct ideas for each source document, shaped by `--kind`.
+`ideas` asks an LLM to propose up to 50 distinct ideas for each source document, shaped by the subcommand (`sft`, `rl`, `agentic-sft`, or `use-case`).
 Each row of `--output` holds one idea:
 
 - `description`: what the example or task should demonstrate;
@@ -127,14 +127,14 @@ several source documents in parallel (defaults to 1).
 Generate ideas for a single PEP with preview:
 
 ```sh
-satyrn-dataset ideas -i datasets/inputs/docs/python3.14/PEP750.rst -o datasets/python3.14/ideas-sft.jsonl --python-version 3.14 --kind sft --preview
+satyrn-dataset ideas sft -i datasets/inputs/docs/python3.14/PEP750.rst -o datasets/python3.14/ideas-sft.jsonl --python-version 3.14 --preview
 ```
 
 Generate ideas across all downloaded documents, 8 documents at a time:
 
 ```sh
-satyrn-dataset ideas -i datasets/inputs/docs/python3.15 -o datasets/python3.15/ideas-sft.jsonl --python-version 3.15 --kind sft --workers 8
-satyrn-dataset ideas -i datasets/inputs/docs/python3.15 -o datasets/python3.15/ideas-rl.jsonl --python-version 3.15 --kind rl --workers 8
+satyrn-dataset ideas sft -i datasets/inputs/docs/python3.15 -o datasets/python3.15/ideas-sft.jsonl --python-version 3.15 --workers 8
+satyrn-dataset ideas rl -i datasets/inputs/docs/python3.15 -o datasets/python3.15/ideas-rl.jsonl --python-version 3.15 --workers 8
 ```
 
 ### Generate Supervised Fine-Tuning (SFT) datasets
