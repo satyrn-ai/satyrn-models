@@ -47,7 +47,7 @@ Writes to `datasets/inputs/docs/python3.15/changes/`.
 
 ### Clone GitHub repositories
 
-Shallow-clone a code section (`web`, `datasci`, or `misc`) from `sources-code.yaml` into `datasets/inputs/repos/<section>/`:
+Shallow-clone a code section (`web`, `datasci`, or `misc`) from `cpt-repos.yaml` into `datasets/inputs/repos/<section>/`:
 
 ```sh
 satyrn-dataset download-inputs web

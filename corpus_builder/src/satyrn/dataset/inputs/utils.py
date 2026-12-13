@@ -9,6 +9,6 @@ DATASETS_DIRECTORY = REPO_ROOT / "datasets"
 
 
 def load_manifest(file_name: str) -> dict:
-    """Read a YAML manifest from the inputs directory."""
-    manifest_text = (Path(__file__).parent / file_name).read_text(encoding="utf-8")
+    """Read a YAML manifest from corpus_builder/configs."""
+    manifest_text = (REPO_ROOT / "corpus_builder" / "configs" / file_name).read_text(encoding="utf-8")
     return yaml.safe_load(manifest_text)
