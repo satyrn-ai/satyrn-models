@@ -3,7 +3,7 @@
 import logging
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any, get_args
+from typing import Any
 
 import click
 
@@ -160,7 +160,7 @@ def generate_ideas(model: Model, doc_path: Path, python_version: str, kind: Idea
 @click.option("--python-version", required=True, help='Python version the ideas address, e.g. "3.15".')
 @click.option(
     "--kind",
-    type=click.Choice(get_args(IdeaKind), case_sensitive=False),
+    type=click.Choice(IDEAS_PROMPTS_AND_RULES, case_sensitive=False),
     required=True,
     help="Kind of ideas to generate.",
 )

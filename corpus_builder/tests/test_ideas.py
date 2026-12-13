@@ -15,7 +15,7 @@ from click.testing import CliRunner
 
 from satyrn.dataset import ideas
 from satyrn.dataset.llm.models import SchemaValidationError
-from satyrn.dataset.utils.generation import Idea, load_ideas
+from satyrn.dataset.utils.generation import Idea, PullRequestIdea, load_ideas
 
 
 class StubModel:
@@ -81,6 +81,18 @@ def test_load_ideas_empty_file(tmp_path: Path) -> None:
     path = write_ideas_file(tmp_path / "ideas.jsonl", [])
 
     assert load_ideas(path) == []
+
+
+def test_load_pull_request_ideas(tmp_path: Path) -> None:
+    path = write_ideas_file(
+        tmp_path / "ideas.jsonl",
+        [{"commit_sha": "abc123", "pull_request_number": 42, "subject": "Update behavior", "kind": "pr-sft"}],
+    )
+
+    loaded = load_ideas(path, "pr-sft")
+
+    assert loaded == [PullRequestIdea("abc123", 42)]
+    assert loaded[0].identifier() == "abc123"
 
 
 # --- the ideas command ------------------------------------------------------
