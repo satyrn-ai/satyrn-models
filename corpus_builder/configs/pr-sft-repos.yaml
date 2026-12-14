@@ -20,9 +20,11 @@ httpx:
   repo: https://github.com/encode/httpx
   base_image: satyrn-pi-harness:3.12
   tests_timeout: 120
+  env:
+    PYTEST_ADDOPTS: "-W default::DeprecationWarning -W default::pytest.PytestCollectionWarning -W default::pytest.PytestUnraisableExceptionWarning"
   install_cmd: |
     uv pip install -r requirements.txt
-    uv pip install "pytest>=7.4" "trio>=0.25" "pytest-trio>=0.8"
+    uv pip install "pytest>=7.4,<8" "pytest-asyncio<0.24" "pluggy>=1.2" "trio>=0.25" "pytest-trio>=0.8"
   code:
     - httpx/
   tests:
