@@ -27,6 +27,9 @@ This table records the methodology used to generate each dataset: model and prom
 | `python3.15/sft4.2.jsonl` | 545 | 350k | 310k | 2k | 1k | deepseek-v4-flash | As above. |
 | `python3.14/sft-agentic.jsonl` | 696 | 2.7M | 1.9M | 16k | 4k | deepseek-v4-flash, deepseek-v4-pro | Using code from [PR #79]. Tasks written by deepseek-v4-flash and solved by deepseek-v4-pro in the Pi coding agent. C API topics skipped. Rows over 16k tokens or 20 tool calls were removed. |
 | `python3.15/sft-agentic.jsonl` | 873 | 3.2M | 2.1M | 16k | 4k | deepseek-v4-flash, deepseek-v4-pro | As above. |
+| `sft/pr_sft_mlflow.jsonl` | 97 | 3.9M | 1.2M | 94k | 41k | deepseek-v4-flash, deepseek-v4-pro | Generated with `satyrn-dataset pr-sft`. Test-driven tasks from merged MLflow pull requests, written by deepseek-v4-flash and solved by deepseek-v4-pro in the Pi coding agent. |
+| `sft/pr_sft_fastapi.jsonl` | 52 | 3.1M | 1.2M | 120k | 60k | deepseek-v4-flash, deepseek-v4-pro | As above, from FastAPI pull requests. |
+| `sft/pr_sft_httpx.jsonl` | 88 | 3.9M | 1.2M | 120k | 44k | deepseek-v4-flash, deepseek-v4-pro | As above, from HTTPX pull requests. |
 | `Nemotron-SFT-Agentic-v2/sft-search-programming.jsonl` | 112 | 1.1M | 510k | 16k | 10k | - | Programming/CS subset of Nemotron-SFT-Agentic-v2 search trajectories; see [Nemotron]. |
 | `opencode-reasoning/sft-max16k-split01..30.jsonl` | 7405 | 60M | 57M | 16k | 8k | - | 30 splits (~2.0M tokens each) from OpenCodeReasoning, rows <= 16,384 tokens. |
 | `opencode-reasoning/sft-over16k-split01..05.jsonl` | 595 | 10M | 9.8M | 20k | 17k | - | 5 splits (~2.0M tokens each) from OpenCodeReasoning, rows > 16,384 tokens. |
