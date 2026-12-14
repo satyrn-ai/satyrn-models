@@ -15,12 +15,12 @@ from satyrn.dataset.utils.container import DockerContainer, build_docker_image, 
 class TddContainer(DockerContainer):
     """Run a pull request task in an isolated checkout."""
 
-    def __init__(self, image: str) -> None:
+    def __init__(self, config: RepoConfig) -> None:
         super().__init__(
-            image,
+            config.image,
             name_prefix="satyrn-pr-sft",
             workdir="/workspace/repo",
-            env={"DEEPSEEK_API_KEY": None},
+            env={"DEEPSEEK_API_KEY": None, **config.env},
             memory="4g",
             cpus=2,
             pids_limit=256,

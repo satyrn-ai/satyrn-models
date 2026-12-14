@@ -1,7 +1,7 @@
 """PR SFT repository manifest, TDD commit helpers, and path filtering."""
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Self
 
@@ -37,6 +37,7 @@ class RepoConfig:
     dockerfile: str | None = None
     base_image: str | None = None
     tests_timeout: int = 60
+    env: dict[str, str] = field(default_factory=dict)
 
     @property
     def image(self) -> str:
@@ -61,6 +62,7 @@ class RepoConfig:
                 dockerfile=entry.get("dockerfile"),
                 base_image=entry.get("base_image"),
                 tests_timeout=entry.get("tests_timeout", 60),
+                env=entry.get("env") or {},
             )
         return configs
 

@@ -137,7 +137,7 @@ def build_dataset_line(
     logger.info("Running %s: %s", pr_id, subject)
 
     expected_hashes = commit.compute_test_hashes(test_files)
-    container = TddContainer(config.image)
+    container = TddContainer(config)
     try:
         with TddPiHarness(container, agent_model) as harness:
             container.prepare(commit, config.install_cmd)
