@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 
 from satyrn.dataset.agentic_sft import PASS_MARKER, Task, extract_session, generate_task, verify_code
-from satyrn.dataset.pi_harness.harness import File
+from satyrn.dataset.harness.utils import File
 from satyrn.dataset.utils.generation import Idea
 
 RESPONSE = {
