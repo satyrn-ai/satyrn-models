@@ -7,16 +7,17 @@ import re
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
-from typing import Any, get_args
+from typing import Any
 
 import click
+import yaml
 from inspect_ai.log import read_eval_log
-from omegaconf import OmegaConf
 
-from satyrn.trainer.unsloth.config import ExperimentConfig, StageName, validate_config
+from satyrn.trainer.unsloth.config import StageName
 from satyrn.trainer.unsloth.eval.score import eval_scores, satyrn_models_score
 
 MLFLOW_RUN_LINE = re.compile(r"🏃 View run (\S+) at: (\S+)")
+CONFIG_BLOCK = re.compile(r"\] - Config:\n(.*?)(?:\n\n|\Z)", re.DOTALL)
 
 
 @dataclass
@@ -38,14 +39,20 @@ class Checkpoint:
 
 @dataclass
 class Stage:
+    @dataclass
+    class Config:
+        num_train_epochs: int
+        learning_rate: float
+        mlflow_run_url: str
+
     name: StageName
-    mlflow_url: str
+    mlflow_run_url: str
     checkpoints: list[Checkpoint]
 
     @cached_property
     def mlflow_run_id(self) -> str:
         """Return the MLflow run id from the run URL."""
-        return self.mlflow_url.rsplit("/", 1)[1]
+        return self.mlflow_run_url.rsplit("/", 1)[1]
 
     @property
     def satyrn_scores(self) -> dict[int, float]:
@@ -72,16 +79,26 @@ class Stage:
 
 @dataclass
 class TuningRun:
+    @dataclass
+    class Config:
+        run_name: str
+        model_name: str
+        peft: dict[str, Any]
+        max_seq_length: int
+        load_in_4bit: bool
+        mlflow_tracking_uri: str
+        mlflow_run_url: str
+        stages: dict[StageName, Stage.Config]
+
     run_dir: Path
-    config: ExperimentConfig
-    mlflow_url: str
+    config: Config
     stages: list[Stage]
     pre_scores: dict[str, float] = field(default_factory=dict)
 
     @cached_property
     def mlflow_run_id(self) -> str:
         """Return the MLflow run id from the run URL."""
-        return self.mlflow_url.rsplit("/", 1)[1]
+        return self.config.mlflow_run_url.rsplit("/", 1)[1]
 
     @property
     def has_scores(self) -> bool:
@@ -137,18 +154,51 @@ def load_checkpoint(path: Path) -> Checkpoint:
     return Checkpoint(path, json.loads((path / "trainer_state.json").read_text()))
 
 
+def load_run_config(run_dir: Path) -> TuningRun.Config:
+    """Extract run config and MLflow run URLs from run.log."""
+    run_log_path = run_dir / "run.log"
+    run_log = run_log_path.read_text()
+
+    # Parse the resolved Config block logged at the start of training
+    match = CONFIG_BLOCK.search(run_log)
+    if match is None:
+        raise click.ClickException(f"No Config block found in {run_log_path}")
+    raw = yaml.safe_load(match.group(1))
+
+    # Match each logged MLflow child run back to its stage
+    urls = dict(MLFLOW_RUN_LINE.findall(run_log))
+    run_name = raw["run_name"]
+    stages: dict[StageName, Stage.Config] = {}
+    for logged_name, url in urls.items():
+        stage_name = logged_name.split("-")[0]
+        if logged_name != run_name and stage_name in ("cpt", "sft", "rl") and stage_name in raw:
+            stages[stage_name] = Stage.Config(
+                num_train_epochs=raw[stage_name].get("num_train_epochs", 1),
+                learning_rate=raw[stage_name]["learning_rate"],
+                mlflow_run_url=url,
+            )
+
+    return TuningRun.Config(
+        run_name=run_name,
+        model_name=raw["model"]["name"],
+        peft=raw["model"]["peft"],
+        max_seq_length=raw["max_seq_length"],
+        load_in_4bit=raw["load_in_4bit"],
+        mlflow_tracking_uri=raw["mlflow"]["tracking_uri"],
+        mlflow_run_url=urls[run_name],
+        stages=stages,
+    )
+
+
 def load_run_data(run_dir: Path) -> TuningRun:
     """Load a training run from its run directory."""
-    config = validate_config(OmegaConf.load(run_dir / ".hydra" / "config.yaml"))
-    urls = mlflow_run_urls(run_dir)
+    config = load_run_config(run_dir)
     stages = []
-    for run_name, url in urls.items():
-        stage_name = run_name.split("-")[0]
-        if run_name != config.run_name and stage_name in get_args(StageName):
-            checkpoint_paths = (run_dir / "checkpoints" / stage_name).glob("checkpoint-*")
-            checkpoints = [load_checkpoint(path) for path in checkpoint_paths]
-            checkpoints.sort(key=lambda checkpoint: checkpoint.state["global_step"])
-            stages.append(Stage(stage_name, url, checkpoints))
-    run = TuningRun(run_dir, config, urls[config.run_name], stages)
+    for stage_name, stage_config in config.stages.items():
+        checkpoint_paths = (run_dir / "checkpoints" / stage_name).glob("checkpoint-*")
+        checkpoints = [load_checkpoint(path) for path in checkpoint_paths]
+        checkpoints.sort(key=lambda checkpoint: checkpoint.state["global_step"])
+        stages.append(Stage(stage_name, stage_config.mlflow_run_url, checkpoints))
+    run = TuningRun(run_dir, config, stages)
     run.load_scores()
     return run
