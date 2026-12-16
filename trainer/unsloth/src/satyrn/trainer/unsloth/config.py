@@ -151,7 +151,7 @@ def should_evaluate(config: ExperimentConfig, stage: StageName) -> bool:
 
 
 def log_config(cfg: DictConfig) -> None:
-    logger.info("Config:\n%s", OmegaConf.to_yaml(cfg, resolve=True))
+    logger.info("Config:\n%s# --- end config ---", OmegaConf.to_yaml(cfg, resolve=True))
 
 
 def calculate_eval_steps(

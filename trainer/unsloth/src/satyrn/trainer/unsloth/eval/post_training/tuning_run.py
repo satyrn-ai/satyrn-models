@@ -17,7 +17,7 @@ from satyrn.trainer.unsloth.config import StageName
 from satyrn.trainer.unsloth.eval.score import eval_scores, satyrn_models_score
 
 MLFLOW_RUN_LINE = re.compile(r"🏃 View run (\S+) at: (\S+)")
-CONFIG_BLOCK = re.compile(r"\] - Config:\n(.*?)(?:\n\n|\Z)", re.DOTALL)
+CONFIG_BLOCK = re.compile(r"\] - Config:\n(.*?)\n# --- end config ---(?:\n|\Z)", re.DOTALL)
 
 
 @dataclass
