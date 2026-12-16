@@ -6,7 +6,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, Self
+from typing import Literal, Protocol, Self
 
 from satyrn.dataset.utils.concurrency import run_parallel
 from satyrn.dataset.utils.container import container_cleanup
@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 # - `rl`: programming tasks in which the solver must use the described feature to produce a result
 # - `agentic-sft`
 # - `use-case`: practical problems that would benefit from the use of the described feature
-IdeaKind = Literal["sft", "rl", "agentic-sft", "use-case"]
+IdeaKind = Literal["sft", "rl", "agentic-sft", "use-case", "pr-sft"]
 
 SYSTEM_PROMPT = "You are an expert Python instructor writing teaching material for the newest Python release."
 
@@ -41,6 +41,19 @@ USE_CASE_RULES = """
 - Only propose problems that can be solved with Pure Python. Skip anything that cannot be solved with a Python code
   example, such as requiring C API changes, requiring shell commands or CLI invocations, build configuration, etc.
 """
+
+
+class DatasetIdea(Protocol):
+    """An idea that can be loaded and identified."""
+
+    @classmethod
+    def from_dict(cls, record: dict) -> Self:
+        """Create an idea from a JSON record."""
+        ...
+
+    def identifier(self) -> str:
+        """Return the idea identifier."""
+        ...
 
 
 @dataclass
@@ -64,6 +77,28 @@ class Idea:
         return stable_hash(self.doc_path, self.python_version, self.description)
 
 
+@dataclass(frozen=True)
+class PullRequestIdea:
+    """A pull request commit selected for generation."""
+
+    target: str
+    commit_sha: str
+    pull_request_number: int | None
+
+    @classmethod
+    def from_dict(cls, record: dict) -> Self:
+        """Create an idea from a JSON record."""
+        return cls(
+            target=record["target"],
+            commit_sha=record["commit_sha"],
+            pull_request_number=record.get("pull_request_number"),
+        )
+
+    def identifier(self) -> str:
+        """Return the idea identifier."""
+        return self.commit_sha
+
+
 def find_version_check(code: str) -> str | None:
     """Return a rejection message if code compares the Python version at runtime, else None."""
     version_ref = r"(?:version_info|hexversion|python_version_tuple\(\))(?:\[[^\]]*\]|\.(?:major|minor|micro))?"
@@ -80,20 +115,22 @@ def pep_identifier(doc_path: Path) -> str | None:
     return f"PEP {int(match.group(1))}" if match else None
 
 
-def load_ideas(input_path: Path, kind: IdeaKind | None = None) -> list[Idea]:
+def parse_idea(record: dict) -> DatasetIdea:
+    """Create an idea instance from a JSON record."""
+    if record.get("kind") == "pr-sft":
+        return PullRequestIdea.from_dict(record)
+    return Idea.from_dict(record)
+
+
+def load_ideas(input_path: Path, kind: IdeaKind | None = None) -> list[DatasetIdea]:
     """Load ideas from input_path, optionally filtered to kind."""
-    ideas: list[Idea] = []
-    for line in read_jsonl_file(input_path):
-        if kind is not None and line.get("kind", kind) != kind:
-            continue
-        ideas.append(Idea.from_dict(line))
-    return ideas
+    return [parse_idea(line) for line in read_jsonl_file(input_path) if kind is None or line.get("kind") == kind]
 
 
 def generate_dataset(
     ideas_path: Path,
     output_path: Path,
-    build_line: Callable[[Idea], dict | None],
+    build_line: Callable[[DatasetIdea], dict | None],
     *,
     workers: int,
     limit: int | None,
@@ -111,7 +148,11 @@ def generate_dataset(
     logger.info("Loaded %d ideas", len(ideas))
 
     with container_cleanup():
-        for idea, dataset_line in run_parallel(ideas, build_line, workers):
-            output.write(idea.identifier(), dataset_line)
-            if preview and dataset_line is not None:
-                print_dataset_line(dataset_line)
+        try:
+            for idea, dataset_line in run_parallel(ideas, build_line, workers):
+                output.write(idea.identifier(), dataset_line)
+                if preview and dataset_line is not None:
+                    print_dataset_line(dataset_line)
+        except KeyboardInterrupt:
+            logger.warning("Interrupted by user")
+            raise
