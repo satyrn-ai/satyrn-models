@@ -16,6 +16,7 @@ EXPECTED_COMMANDS = [
     "pr-sft",
     "rl",
     "sft",
+    "sft-compact",
     "viewer",
 ]
 

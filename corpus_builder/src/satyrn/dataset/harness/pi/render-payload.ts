@@ -10,9 +10,15 @@ import { writeFileSync } from 'node:fs';
 export default function (pi) {
   pi.on('context_with_system', event => {
     const [system, ...rest] = event.messages;
-    const { docs, ...sections } = system.sections;
-    const toolsAdded = system.toolsAdded.map(({ constrainedSampling, ...tool }) => tool);
-    return { messages: [{ ...system, sections, toolsAdded }, ...rest] };
+    const updatedSystem = { ...system };
+    if (system.sections) {
+      const { docs, ...sections } = system.sections;
+      updatedSystem.sections = sections;
+    }
+    if (system.toolsAdded) {
+      updatedSystem.toolsAdded = system.toolsAdded.map(({ constrainedSampling, ...tool }) => tool);
+    }
+    return { messages: [updatedSystem, ...rest] };
   });
 
   pi.on('before_provider_request', (event, ctx) => {

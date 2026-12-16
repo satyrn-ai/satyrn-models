@@ -6,7 +6,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, Protocol, Self
+from typing import Any, Literal, NotRequired, Protocol, Self, TypedDict
 
 from satyrn.dataset.utils.concurrency import run_parallel
 from satyrn.dataset.utils.container import container_cleanup
@@ -21,6 +21,17 @@ logger = logging.getLogger(__name__)
 # - `agentic-sft`
 # - `use-case`: practical problems that would benefit from the use of the described feature
 IdeaKind = Literal["sft", "rl", "agentic-sft", "use-case", "pr-sft"]
+type ChatMessage = dict[str, Any]
+type ToolSchema = dict[str, Any]
+
+
+class SftRow(TypedDict):
+    """A single SFT dataset row with prompt, completion, and optional tools."""
+
+    prompt: list[ChatMessage]
+    completion: list[ChatMessage]
+    tools: NotRequired[list[ToolSchema]]
+
 
 SYSTEM_PROMPT = "You are an expert Python instructor writing teaching material for the newest Python release."
 
