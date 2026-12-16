@@ -23,9 +23,9 @@ def check_prerequisites() -> None:
         raise RuntimeError("DEEPSEEK_API_KEY is not set in the environment.")
 
 
-def write_workspace(workspace_dir: Path, files: list[File]) -> None:
+def write_workspace(workspace_dir: Path, files: list[File] | None) -> None:
     """Write files into workspace_dir, creating parent directories as needed."""
-    for file in files:
+    for file in files or ():
         file_path = workspace_dir / file.name
         file_path.parent.mkdir(parents=True, exist_ok=True)
         file_path.write_text(file.content)
