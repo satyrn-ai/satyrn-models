@@ -46,6 +46,8 @@ satyrn-dataset --help
 satyrn-dataset viewer datasets/python3.15/sft4.jsonl
 ```
 
+To generate tested examples from library documentation, see [the library SFT workflow](docs/dataset_generator.md#library-documentation-sft), including how to add another library.
+
 ## Documentation
 
 1. Fine-tuning tutorial - see [docs/trainer_tutorial.md](docs/trainer_tutorial.md).
