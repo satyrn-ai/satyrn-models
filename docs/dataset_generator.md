@@ -180,51 +180,25 @@ satyrn-dataset sft -i datasets/python3.15/ideas-sft.jsonl -o datasets/python3.15
 
 ### Library documentation SFT
 
-`library-sft` is a separate workflow for teaching library usage. It starts from curated task
-contracts in a YAML manifest and the corresponding pinned documentation, then asks the model for a
-solution and explanation. The first run downloads the manifest's documentation repository; subsequent
-runs reuse the checkout after checking its commit. Docker and `DEEPSEEK_API_KEY` are required.
+`library-sft` generates examples from a library's documentation and a YAML manifest. It tests each
+example in Docker and saves only those that pass. Docker and `DEEPSEEK_API_KEY` are required.
 
-Generate up to ten FastAPI examples:
+For example, generate up to ten FastAPI examples:
 
 ```sh
 satyrn-dataset library-sft --manifest corpus_builder/configs/fastapi-sft.yaml \
   --output datasets/fastapi/sft.jsonl --limit 10
 ```
 
-For a checkout already at the exact manifest commit, supply `--docs-dir PATH`. Use `--workers` for
-parallel generation, `--preview` to print accepted examples, and `--review-model` to choose the
-model used for a separate documentation review (by default it uses `--model`). Output rows contain
-the question, answer, code, trace, library version, documentation commit and path, and task ID.
-Only passing examples are saved. The `.progress` file records failures and their reasons; `--append`
-resumes past both successful and failed tasks, while `--overwrite` starts again. The command prints
-the number passed and failed in the current run.
-
-The FastAPI Dockerfile pins Python and its requirements file pins FastAPI and its dependencies.
-Each candidate runs in a fresh network-disabled, resource-limited container. Independent tests use
-`TestClient` to check success, validation and error behavior, while static checks require the task's
-named API calls. Deprecation warnings fail verification. A separate model call reviews the answer and
-trace against the source documentation; it cannot override execution failures. These checks cover the
-curated behaviors, not every possible input, and the model review can still make mistakes. Version
-differential testing is not required for general library examples.
+The first run downloads the pinned documentation. Failures and their reasons are recorded in the
+`.progress` file. Run `satyrn-dataset library-sft --help` for more options.
 
 #### Add another library
 
-Copy `corpus_builder/configs/fastapi-sft.yaml` and its `library-sft/fastapi` assets. Set `name`,
-`version`, the GitHub `documentation.repo` including its release ref, and the exact 40-character
-`documentation.commit`. Point `dockerfile`, `requirements`, and `verifier` to paths relative to the
-new manifest. Pin Python in the Dockerfile and all package versions in the requirements file. The
-Dockerfile must copy `test_contracts.py` from the build context to
-`/opt/library-sft/test_contracts.py`; the runner stages the manifest's verifier under that filename.
-
-For each task, add a unique `id`, a repository-relative Markdown `document`, the exact user `prompt`,
-and syntactic `calls` required in the solution. Write independent pytest contracts in the verifier:
-read the task ID from `LIBRARY_SFT_TASK`, import `/input/solution.py`, test the requested behavior,
-and fail unknown IDs. Include positive, invalid-input and edge cases, plus tests showing deliberately
-incorrect solutions fail. Tests should exercise the library, not merely import it or trust model-written
-assertions. The generator attaches each source page and, for FastAPI-style `{* ... *}` includes,
-up to eight referenced Python snippets. Check that other documentation formats provide sufficient
-context and extend ingestion if needed.
+Use the FastAPI manifest and assets as an example. Create a manifest with the library's pinned
+documentation commit, tasks, and paths to its Dockerfile, pinned requirements, and pytest verifier.
+The Dockerfile must copy `test_contracts.py` to `/opt/library-sft/test_contracts.py`. The verifier
+reads `LIBRARY_SFT_TASK`, tests `/input/solution.py`, and rejects unknown tasks and incorrect solutions.
 
 ### Generate Agentic SFT datasets
 
