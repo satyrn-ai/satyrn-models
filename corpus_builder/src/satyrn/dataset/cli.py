@@ -5,7 +5,7 @@ from pathlib import Path
 import click
 from rich.logging import RichHandler
 
-from satyrn.dataset import agentic_sft, cpt, ideas, rl, sft
+from satyrn.dataset import agentic_sft, cpt, ideas, library_sft, rl, sft
 from satyrn.dataset.inputs import cli_collect_doc_changes, cli_download_inputs
 from satyrn.dataset.pr_sft import generate as pr_sft
 from satyrn.dataset.viewer import app as viewer
@@ -32,7 +32,7 @@ def start_run_log(command_name: str) -> None:
 @click.pass_context
 def cli(ctx: click.Context) -> None:
     """Satyrn dataset generation tools."""
-    if ctx.invoked_subcommand in ("sft", "rl", "agentic-sft", "pr-sft"):
+    if ctx.invoked_subcommand in ("sft", "rl", "agentic-sft", "pr-sft", "library-sft"):
         start_run_log(ctx.invoked_subcommand)
 
 
@@ -41,6 +41,7 @@ cli.add_command(sft.main)
 cli.add_command(rl.main)
 cli.add_command(agentic_sft.main)
 cli.add_command(pr_sft.main)
+cli.add_command(library_sft.main)
 cli.add_command(ideas.main)
 cli.add_command(cli_download_inputs.main)
 cli.add_command(cli_collect_doc_changes.main)
