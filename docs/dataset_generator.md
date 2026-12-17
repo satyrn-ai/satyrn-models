@@ -178,6 +178,28 @@ Generating examples 24 at a time:
 satyrn-dataset sft -i datasets/python3.15/ideas-sft.jsonl -o datasets/python3.15/sft.jsonl --python-version 3.15 --workers 24
 ```
 
+### Library documentation SFT
+
+`library-sft` generates examples from a library's documentation and a YAML manifest. It tests each
+example in Docker and saves only those that pass. Docker and `DEEPSEEK_API_KEY` are required.
+
+For example, generate up to ten FastAPI examples:
+
+```sh
+satyrn-dataset library-sft --manifest corpus_builder/configs/fastapi-sft.yaml \
+  --output datasets/fastapi/sft.jsonl --limit 10
+```
+
+The first run downloads the pinned documentation. Failures and their reasons are recorded in the
+`.progress` file. Run `satyrn-dataset library-sft --help` for more options.
+
+#### Add another library
+
+Use the FastAPI manifest and assets as an example. Create a manifest with the library's pinned
+documentation commit, tasks, and paths to its Dockerfile, pinned requirements, and pytest verifier.
+The Dockerfile must copy `test_contracts.py` to `/opt/library-sft/test_contracts.py`. The verifier
+reads `LIBRARY_SFT_TASK`, tests `/input/solution.py`, and rejects unknown tasks and incorrect solutions.
+
 ### Generate Agentic SFT datasets
 
 `agentic-sft` records a coding agent working on a task over several tool-calling turns. For each

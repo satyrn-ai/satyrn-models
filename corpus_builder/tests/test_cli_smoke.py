@@ -13,6 +13,7 @@ EXPECTED_COMMANDS = [
     "cpt",
     "download-inputs",
     "ideas",
+    "library-sft",
     "pr-sft",
     "rl",
     "sft",
