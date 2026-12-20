@@ -42,8 +42,8 @@ class DocSection:
 
 
 def load_doc_sections() -> dict[str, DocSection]:
-    """Load documentation targets from sources-docs.yaml."""
-    raw_sections = load_manifest("sources-docs.yaml")
+    """Load documentation targets from python-version-docs.yaml."""
+    raw_sections = load_manifest("python-version-docs.yaml")
     sections = {
         version: DocSection(version=version, categories=categories) for version, categories in raw_sections.items()
     }
