@@ -137,6 +137,8 @@ def build_trainer(
         bf16=torch.cuda.is_bf16_supported(),
         fp16=not torch.cuda.is_bf16_supported(),
         optim=cfg.optim,
+        warmup_steps=cfg.warmup_steps,
+        weight_decay=cfg.weight_decay,
         packing=packing,
         packing_strategy=packing_strategy,
         dataset_text_field="text",
@@ -194,6 +196,7 @@ def load_model(
         max_seq_length=config.max_seq_length,
         dtype=None,
         load_in_4bit=config.load_in_4bit,
+        offload_layers="auto",
     )
     # Some model configs ship use_cache=false, which makes generate() recompute every token.
     model.generation_config.use_cache = True

@@ -2,6 +2,8 @@ load_in_4bit: false
 max_seq_length: ${max:${cpt.seq_len},${sft.seq_len}} # ceiling for the model loader
 
 optim: paged_adamw_8bit
+warmup_steps: 0
+weight_decay: 0.0
 logging_steps: 2
 eval_ratio: 0.1
 rng_seed: 3407 # LoRA initialization and data order
