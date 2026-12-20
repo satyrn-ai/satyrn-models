@@ -1,0 +1,44 @@
+mlflow:
+  repo: https://github.com/mlflow/mlflow
+  base_image: satyrn-pi-harness:3.14
+  tests_timeout: 120
+  install_cmd: >-
+    uv pip install
+    -e ".[extras,gateway,genai,auth,mcp]"
+    -r requirements/test-requirements.txt
+  code:
+    - mlflow/gateway/app.py
+    - mlflow/genai/agent_server/server.py
+    - mlflow/pyfunc/scoring_server/__init__.py
+    - mlflow/server/
+  excluded_code:
+    - mlflow/server/js/
+  tests:
+    - tests/
+
+httpx:
+  repo: https://github.com/encode/httpx
+  base_image: satyrn-pi-harness:3.12
+  tests_timeout: 120
+  env:
+    PYTEST_ADDOPTS: "-W default::DeprecationWarning -W default::pytest.PytestCollectionWarning -W default::pytest.PytestUnraisableExceptionWarning"
+  install_cmd: |
+    uv pip install -r requirements.txt
+    uv pip install "pytest>=7.4,<8" "pytest-asyncio<0.24" "pluggy>=1.2" "trio>=0.25" "pytest-trio>=0.8"
+  code:
+    - httpx/
+  tests:
+    - tests/
+
+fastapi:
+  repo: https://github.com/fastapi/fastapi
+  install_cmd: >-
+    if [ -f requirements-tests.txt ]; then
+      uv pip install -e ".[all]" -r requirements-tests.txt;
+    else
+      uv pip install -e ".[all]" --group tests;
+    fi
+  code:
+    - fastapi/
+  tests:
+    - tests/
