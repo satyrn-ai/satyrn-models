@@ -41,8 +41,6 @@ Rules for the prompt you write:
   constants/thresholds, implementation steps, or mock/parameter shapes from the tests unless the
   public API requires them.
 - Do NOT summarize individual test functions or assertions; the agent can read the test files.
-- End with ONE closing sentence listing the exact test file(s) from "Read-only test files" and
-  stating that test files are read-only and must not be modified (do not list them twice).
 - Never mention PR numbers, diffs, commits, graders, or hidden solutions.
 - Return only the task prompt text, with no preamble or surrounding commentary.
 
@@ -61,9 +59,6 @@ Fallback model provider resolution must match primary model resolution for the s
 configuration. Native-config providers (`anthropic`, `azure`, `amazon-bedrock`,
 `databricks-model-serving`) must continue to use their native implementations unchanged, and
 fallback ordering, `max_attempts`, and the primary provider must not regress.
-
-Run `tests/server/test_gateway_api.py` and make it pass. Test files are read-only and must not be
-modified.
 """.strip()
 
 
@@ -85,6 +80,19 @@ def extract_changed_test_names(test_diff: str) -> str | None:
     return expression
 
 
+def summarize_test_paths(test_files: list[str], max_items: int = 10) -> list[str]:
+    """Return test file paths, grouping into parent directories until at most max_items remain."""
+    paths = [Path(path) for path in dict.fromkeys(test_files)]
+    while len(paths) > max_items:
+        parents = [path.parent if path.parent != path else path for path in paths]
+        collapsed = list(dict.fromkeys(parents))
+        if collapsed == paths:
+            break
+        paths = collapsed
+    summarized = [path.as_posix() for path in paths]
+    return summarized
+
+
 def generate_tdd_task_prompt(
     model: Model,
     pull_request_description: str,
@@ -97,19 +105,17 @@ def generate_tdd_task_prompt(
     context.add("PR description", pull_request_description)
     context.add("Application diff", commit_diff.code_diff)
     context.add("Test diff", commit_diff.test_diff)
-    test_list = "\n".join(f"- {path}" for path in commit_diff.test_files)
-    context.add("Read-only test files", test_list)
-    if pytest_k_expression is not None:
-        filter_instruction = (
-            f'Include `-k "{pytest_k_expression}"` in the closing pytest command so the agent '
-            "runs only the relevant tests."
-        )
-        context.add("Pytest filter", filter_instruction)
 
     generated = model.generate("Write the TDD task prompt for this change.", context)
     generated_prompt = str(generated).strip()
+    summarized_paths = summarize_test_paths(commit_diff.test_files)
+    test_files_list = "\n".join(f"- {path}" for path in summarized_paths)
+    pytest_hint = f' (filter with `-k "{pytest_k_expression}"`)' if pytest_k_expression is not None else ""
     tdd_rules = (
+        f"Read-only test files{pytest_hint}:\n"
+        f"{test_files_list}\n\n"
         "Rules:\n"
+        "- Test files are read-only and must not be modified.\n"
         "- Run only a few tests at a time (use `-k` or specific test node IDs); "
         "never run an entire large test file at once."
     )
