@@ -28,6 +28,7 @@ export interface TestCase {
 export interface DatasetResponse {
   source: string;
   path: string;
+  files: string[];
   count: number;
   errors: { line: number; message: string }[];
   items: DatasetItem[];

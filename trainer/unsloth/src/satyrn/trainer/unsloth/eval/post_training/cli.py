@@ -26,10 +26,10 @@ def percent(value: float | None) -> str:
 
 def print_run_summary(run: TuningRun) -> None:
     """Print the stages of the run as a table."""
-    peft = run.config.model.peft
+    peft = run.config.peft
     table = Table(
-        title=f"[link={run.mlflow_url}]{run.config.run_name}[/link]\n"
-        f"{run.config.model.name}, LoRA r {peft.r}, alpha {peft.lora_alpha}"
+        title=f"[link={run.config.mlflow_run_url}]{run.config.run_name}[/link]\n"
+        f"{run.config.model_name}, LoRA r {peft.get('r')}, alpha {peft.get('lora_alpha')}"
     )
     columns = (
         "Stage",
@@ -57,7 +57,7 @@ def print_run_summary(run: TuningRun) -> None:
         )
 
     for stage in run.stages:
-        stage_config = getattr(run.config, stage.name)
+        stage_config = run.config.stages[stage.name]
         epochs = str(stage_config.num_train_epochs)
         if stage.checkpoints and stage.checkpoints[-1].state["epoch"] < stage_config.num_train_epochs:
             epochs = f"{stage.checkpoints[-1].state['epoch']:.1f}/{epochs}"
@@ -69,7 +69,7 @@ def print_run_summary(run: TuningRun) -> None:
         best_step = max(scores, key=lambda step: (scores[step], step), default=None)
         best = stage.find_checkpoint(best_step) if best_step is not None else None
         table.add_row(
-            f"[link={stage.mlflow_url}]{stage.name}[/link]",
+            f"[link={stage.mlflow_run_url}]{stage.name}[/link]",
             f"{stage_config.learning_rate:g}",
             epochs,
             "" if last_value is None else f"{last_value:.4f}",
@@ -123,7 +123,7 @@ def evaluate_checkpoints(run: TuningRun) -> None:
 
         model.load_adapter(str(checkpoint.path), adapter_name="checkpoint")
         model.set_adapter("checkpoint")
-        with rescale_adapter_scale(model, run.config.model.peft.adapter_scale):
+        with rescale_adapter_scale(model, run.config.peft.get("adapter_scale", 1.0)):
             logs = run_eval_suite(model, tokenizer, metadata, run.run_dir / "evals")
         model.set_adapter("default")
         model.delete_adapter("checkpoint")
@@ -149,7 +149,7 @@ def main(run_id: str) -> None:
     run = load_run_data(find_run_dir(run_id))
     print_run_summary(run)
     load_secrets()
-    mlflow.set_tracking_uri(run.config.mlflow.tracking_uri)
+    mlflow.set_tracking_uri(run.config.mlflow_tracking_uri)
     if run.has_scores:
         update_chart(run)
     evaluate_checkpoints(run)
