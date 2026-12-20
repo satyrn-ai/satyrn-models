@@ -27,6 +27,7 @@ dependencies = [
     # pyspark, preinstalled on Molab, does not support pandas 3 yet
     "pandas<3",
     "click",
+    "cloudpickle",
     "rich",
     "matplotlib",
     "coloraide",

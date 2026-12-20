@@ -126,42 +126,46 @@ def agent_loop(tasks_file: str, max_turns: int, loop_repeats: int = LOOP_REPEATS
         tools, model = agent_tools(agent_task.tools), get_model()
         ending, turns = TURN_CAP, 0
         last_signature, repeats = None, 0
-        for turns in range(1, max_turns + 1):  # noqa: B007 - the last turn number is the turn count
-            output = await model.generate(state.messages, tools)
-            message = output.message
-            state.messages.append(message)
-            if not message.tool_calls:
-                ending = TEXT_TOOL_CALL_END if TEXT_TOOL_CALL.search(message.text or "") else STOPPED
-                break
-            signature = turn_signature(message.tool_calls)
-            repeats = repeats + 1 if signature == last_signature else 1
-            last_signature = signature
-            if repeats >= loop_repeats:
-                ending = LOOPED  # the repeat is not run: it would only return the same results again
-                break
-            for call in message.tool_calls:
-                if call.parse_error:
-                    result = ws.reject(call.function, f"could not parse the tool call arguments: {call.parse_error}")
-                else:
-                    result, _err = ws.call(call.function, call.arguments)
-                state.messages.append(ChatMessageTool(content=result, tool_call_id=call.id, function=call.function))
-        text_call = int(ending == TEXT_TOOL_CALL_END)
-        state.metadata["agent"] = {
-            "workspace": str(ws.root),
-            "turns": turns,
-            "ending": ending,
-            "self_stop": ending == STOPPED,
-            "calls": ws.calls + text_call,  # a tool call written as text is an attempted call
-            "invalid_tool_calls": ws.invalid + text_call,
-            "failed_calls": ws.failed,
-            "command_exit_nonzero": ws.command_exit_nonzero,
-            "workspace_escapes": ws.escapes,
-            "by_tool": {name: asdict(stats) for name, stats in ws.by_tool.items()},
-            "passed": sorted(grade(ws, agent_task)),
-            "max_calls": agent_task.max_calls,
-            "changes_made": ws.changes_made,
-            "protected_changed": sorted(agent_task.changed_protected_paths(ws.root)),
-        }
+        try:
+            for turns in range(1, max_turns + 1):  # noqa: B007 - the last turn number is the turn count
+                output = await model.generate(state.messages, tools)
+                message = output.message
+                state.messages.append(message)
+                if not message.tool_calls:
+                    ending = TEXT_TOOL_CALL_END if TEXT_TOOL_CALL.search(message.text or "") else STOPPED
+                    break
+                signature = turn_signature(message.tool_calls)
+                repeats = repeats + 1 if signature == last_signature else 1
+                last_signature = signature
+                if repeats >= loop_repeats:
+                    ending = LOOPED  # the repeat is not run: it would only return the same results again
+                    break
+                for call in message.tool_calls:
+                    if call.parse_error:
+                        result = ws.reject(
+                            call.function, f"could not parse the tool call arguments: {call.parse_error}"
+                        )
+                    else:
+                        result, _err = ws.call(call.function, call.arguments)
+                    state.messages.append(ChatMessageTool(content=result, tool_call_id=call.id, function=call.function))
+        finally:
+            text_call = int(ending == TEXT_TOOL_CALL_END)
+            state.metadata["agent"] = {
+                "workspace": str(ws.root),
+                "turns": turns,
+                "ending": ending,
+                "self_stop": ending == STOPPED,
+                "calls": ws.calls + text_call,  # a tool call written as text is an attempted call
+                "invalid_tool_calls": ws.invalid + text_call,
+                "failed_calls": ws.failed,
+                "command_exit_nonzero": ws.command_exit_nonzero,
+                "workspace_escapes": ws.escapes,
+                "by_tool": {name: asdict(stats) for name, stats in ws.by_tool.items()},
+                "passed": sorted(grade(ws, agent_task)),
+                "max_calls": agent_task.max_calls,
+                "changes_made": ws.changes_made,
+                "protected_changed": sorted(agent_task.changed_protected_paths(ws.root)),
+            }
         return state
 
     return solve
@@ -233,4 +237,4 @@ def agent_eval(
             metadata = {"expected": agent_task.expected, "category": agent_task.category}
             samples.append(Sample(id=agent_task.name, input=agent_task.contract, metadata=metadata))
     solver = agent_loop(tasks_file, max_turns, loop_repeats)
-    return Task(dataset=MemoryDataset(samples), solver=solver, scorer=agent_behaviour())
+    return Task(dataset=MemoryDataset(samples), solver=solver, scorer=agent_behaviour(), token_limit=163840)

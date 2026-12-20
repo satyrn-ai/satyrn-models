@@ -46,9 +46,11 @@ class ExperimentConfig(BaseModel):
     pre_model_eval: bool
     rng_seed: int
     run_name: str
+    output_dir: Path
 
     push_to_hub: bool
     push_to_hub_path: str | None
+    load_checkpoint: str | None
 
 
 class PeftConfig(BaseModel):
@@ -149,7 +151,7 @@ def should_evaluate(config: ExperimentConfig, stage: StageName) -> bool:
 
 
 def log_config(cfg: DictConfig) -> None:
-    logger.info("Config:\n%s", OmegaConf.to_yaml(cfg, resolve=True))
+    logger.info("Config:\n%s# --- end config ---", OmegaConf.to_yaml(cfg, resolve=True))
 
 
 def calculate_eval_steps(
