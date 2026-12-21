@@ -195,8 +195,8 @@ def load_model(
         model_name=config.model.name,
         max_seq_length=config.max_seq_length,
         dtype=None,
-        load_in_4bit=config.load_in_4bit,
-        offload_layers="auto",
+        load_in_4bit=config.model.load_in_4bit,
+        offload_layers=config.model.offload_layers,
     )
     # Some model configs ship use_cache=false, which makes generate() recompute every token.
     model.generation_config.use_cache = True

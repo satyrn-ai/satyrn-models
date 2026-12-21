@@ -47,7 +47,7 @@ satyrn-unsloth --config-name experiment/py3.15 model=qwen3.6-27b
 Anything set in the experiment config can be overridden on the same line:
 
 ```sh
-satyrn-unsloth --config-name experiment/py3.15 model=qwen3-coder-30b-a3b load_in_4bit=true cpt.batch_size=2
+satyrn-unsloth --config-name experiment/py3.15 model=qwen3-coder-30b-a3b model.load_in_4bit=true cpt.batch_size=2
 ```
 
 ## Publish a model

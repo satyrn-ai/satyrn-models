@@ -8,6 +8,7 @@
 #
 name: unsloth/Qwen4-35B-A3B
 enable_thinking: true
+offload_layers: auto
 
 template:
   instruction_part: "<|im_start|>user\n"

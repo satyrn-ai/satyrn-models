@@ -1,4 +1,3 @@
-load_in_4bit: false
 max_seq_length: ${max:${cpt.seq_len},${sft.seq_len}} # ceiling for the model loader
 
 optim: paged_adamw_8bit
@@ -16,6 +15,8 @@ load_checkpoint: null # path to a saved LoRA checkpoint directory to initialize 
 output_dir: ${hydra:runtime.output_dir}
 
 model:
+  load_in_4bit: false
+  offload_layers: null
 
   # Render the dataset's reasoning trace into the assistant turn's thinking channel
   enable_thinking: false

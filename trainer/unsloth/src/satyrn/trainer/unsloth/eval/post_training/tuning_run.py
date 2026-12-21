@@ -183,7 +183,7 @@ def load_run_config(run_dir: Path) -> TuningRun.Config:
         model_name=raw["model"]["name"],
         peft=raw["model"]["peft"],
         max_seq_length=raw["max_seq_length"],
-        load_in_4bit=raw["load_in_4bit"],
+        load_in_4bit=raw["model"]["load_in_4bit"],
         mlflow_tracking_uri=raw["mlflow"]["tracking_uri"],
         mlflow_run_url=urls[run_name],
         stages=stages,
