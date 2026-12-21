@@ -14,5 +14,5 @@ template:
   response_part: "<|im_start|>assistant\n"
 
 peft:
-  r: 64
+  r: 16
   target_modules: ["q_proj", "k_proj", "v_proj", "o_proj", "in_proj_qkv", "in_proj_z", "out_proj"]
