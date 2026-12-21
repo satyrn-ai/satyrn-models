@@ -9,8 +9,6 @@ run_name: py3.15-Ornith-1.5-9B
 mlflow:
   experiment_name: Ornith-1.5-9B
 
-load_in_4bit: false
-
 datasets:
   cpt:
     - datasets/python3.14/cpt.jsonl

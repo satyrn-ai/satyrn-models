@@ -9,8 +9,6 @@ run_name: py3.15-Qwen3.8-27B
 mlflow:
   experiment_name: Qwen3.8-27B
 
-load_in_4bit: false
-
 datasets:
   cpt:
     - datasets/python3.14/cpt.jsonl

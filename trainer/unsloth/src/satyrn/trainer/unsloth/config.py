@@ -37,11 +37,12 @@ class ExperimentConfig(BaseModel):
     mlflow: MlflowConfig
 
     eval_ratio: float
-    load_in_4bit: bool
     logging_steps: int
     max_seq_length: int
     max_steps: int
     optim: str
+    warmup_steps: int
+    weight_decay: float
     eval_stages: list[StageName]
     pre_model_eval: bool
     rng_seed: int
@@ -82,6 +83,8 @@ class ModelConfig(BaseModel):
 
     name: str
     enable_thinking: bool
+    load_in_4bit: bool
+    offload_layers: str | None
     peft: PeftConfig
     template: TemplateConfig
 

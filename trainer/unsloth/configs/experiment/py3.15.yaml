@@ -12,7 +12,6 @@ run_name: py3.15-${basename:${model.name}}
 mlflow:
   experiment_name: ${basename:${model.name}}
 
-load_in_4bit: false
 logging_steps: 1
 
 datasets:

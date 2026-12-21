@@ -1,0 +1,19 @@
+# Architecture: MoE (`qwen4_moe`), 256 experts / 8 active, 40 layers, 30 DeltaNet + 10 full attention
+# Thinking:     on by default, `<think></think>` in assistant turn, generation prompt ends with `<think>`
+# Multimodal:   text + vision
+# VRAM:         ~70-84GB for bf16 LoRA (engram/n-gram table supports RAM/SSD offloading)
+#
+# Unsloth notebook:
+# https://colab.research.google.com/github/unslothai/notebooks/blob/main/nb/Qwen4_%2835B_A3B%29-Conversational_BF16.ipynb
+#
+name: unsloth/Qwen4-35B-A3B
+enable_thinking: true
+offload_layers: auto
+
+template:
+  instruction_part: "<|im_start|>user\n"
+  response_part: "<|im_start|>assistant\n"
+
+peft:
+  r: 16
+  target_modules: ["q_proj", "k_proj", "v_proj", "o_proj", "in_proj_qkv", "in_proj_z", "out_proj"]
