@@ -9,7 +9,7 @@ run_name: py3.15-Qwen4-35B-A3B-agentic
 mlflow:
   experiment_name: Qwen4-35B-A3B
 
-pre_model_eval: false
+eval_stages: [sft]
 optim: adamw_8bit
 warmup_steps: 5
 weight_decay: 0.001
@@ -32,9 +32,9 @@ datasets:
 
 cpt:
   seq_len: 4096
-  batch_size: 4
+  batch_size: 2
   eval_batch_size: 1
-  gradient_accumulation_steps: 2
+  gradient_accumulation_steps: 4
   num_train_epochs: 1
   learning_rate: 5e-5
   prepack_dataset: true
@@ -43,7 +43,6 @@ sft:
   seq_len: 32768
   batch_size: 1
   eval_batch_size: 1
-  eval_steps: null
   gradient_accumulation_steps: 4
   num_train_epochs: 2
   learning_rate: 2e-4
