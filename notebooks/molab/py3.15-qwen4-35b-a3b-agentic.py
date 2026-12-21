@@ -91,27 +91,6 @@ def _():
 
 
 @app.cell
-def _():
-    # Workaround for an inspect_ai bug: the HF provider's daemon thread (`process_batches` in
-    # inspect_ai/model/_providers/hf.py) keeps its loop variable `batch` after the last eval. Each
-    # item holds a `functools.partial(model.generate, ...)`, so the model never leaves the GPU.
-    # Upstream fix: in `process_batches`, add `batch.clear()` after `_generate_batch(batch)`.
-    # Remove this cell once inspect-ai ships that fix.
-    import unsloth  # noqa: F401  # must be imported before inspect_ai's hf provider imports transformers
-    from inspect_ai.model._providers import hf
-
-    _original_generate_batch = hf._generate_batch
-
-    def _generate_batch_and_release(batch):
-        try:
-            _original_generate_batch(batch)
-        finally:
-            batch.clear()
-
-    hf._generate_batch = _generate_batch_and_release
-
-
-@app.cell
 def _(mo, sys):
     import shlex
 
