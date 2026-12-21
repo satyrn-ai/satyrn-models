@@ -27,7 +27,7 @@ def _(mo):
     `Qwen4-35B-A3B` on the agentic Python 3.15 config (CPT + SFT).
 
     - **Config:** `experiment/py3.15-qwen4-35b-a3b-agentic`
-    - **Branch:** `mk/qwen4-config`
+    - **Branch:** `main`
     """)
 
 
@@ -40,7 +40,7 @@ def _():
     apt-get update
     apt-get install -y git-lfs
     git lfs install
-    git clone -b mk/qwen4-config https://github.com/satyrn-ai/satyrn-models.git
+    git clone -b main https://github.com/satyrn-ai/satyrn-models.git
     cd satyrn-models
     uv pip install -e trainer/unsloth/
     uv pip install transformers==5.27.0
