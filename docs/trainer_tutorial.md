@@ -33,8 +33,10 @@ Then install our Unsloth trainer, which provides the `satyrn-unsloth` command.
 ```shell
 git clone -b main https://github.com/satyrn-ai/satyrn-models.git
 cd satyrn-models
-uv pip install -e trainer/unsloth/
+uv sync --locked
 ```
+
+The commands below assume `.venv` is active (`source .venv/bin/activate`). Otherwise, prefix them with `uv run`.
 
 ### Prepare the secrets file
 
@@ -69,7 +71,7 @@ hf download unsloth/Qwen3.8-27B
 ```
 
 > [!NOTE]
-> The `hf` command comes from the `huggingface-hub` package, which you can install with `pip install huggingface-hub`.
+> The `hf` command comes from the `huggingface-hub` package, which `uv sync` installs into `.venv`.
 > This command is preinstalled on Molab.
 
 ## Fine-tuning
