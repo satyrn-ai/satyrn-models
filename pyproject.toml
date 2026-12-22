@@ -70,6 +70,7 @@ platforms = [
 
 [tool.pixi.dependencies]
 python = ">=3.13.9,<3.14" # match .python-version and CI; package supports <3.15
+nodejs = "22.*" # builds the dataset viewer frontend; matches CI
 
 [tool.pixi.pypi-dependencies]
 satyrn-corpus-builder = { path = "corpus_builder", editable = true }
@@ -87,3 +88,28 @@ test = "pytest -v"
 lint = "ruff check trainer corpus_builder"
 format = "ruff format trainer corpus_builder"
 format-check = "ruff format --check trainer corpus_builder"
+help-eval = "satyrn-model-eval --help"
+help-dataset = "satyrn-dataset --help"
+
+# Builds the React frontend into corpus_builder/src/satyrn/dataset/viewer/static/.
+# Skipped when the inputs are unchanged and the output already exists.
+[tool.pixi.tasks.build-viewer]
+cmd = "npm ci && npm run build"
+cwd = "corpus_builder/frontend"
+inputs = [
+    "corpus_builder/frontend/src/**",
+    "corpus_builder/frontend/index.html",
+    "corpus_builder/frontend/package.json",
+    "corpus_builder/frontend/package-lock.json",
+    "corpus_builder/frontend/tsconfig.json",
+    "corpus_builder/frontend/vite.config.ts",
+]
+outputs = ["corpus_builder/src/satyrn/dataset/viewer/static/**"]
+description = "Build the dataset viewer frontend"
+
+# Usage: pixi run viewer datasets/python3.15/sft4.jsonl
+[tool.pixi.tasks.viewer]
+cmd = "satyrn-dataset viewer {{ file }}"
+args = ["file"]
+depends-on = ["build-viewer"]
+description = "Build the frontend if needed, then serve a JSONL dataset in the web viewer"
