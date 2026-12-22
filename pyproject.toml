@@ -107,9 +107,9 @@ inputs = [
 outputs = ["corpus_builder/src/satyrn/dataset/viewer/static/**"]
 description = "Build the dataset viewer frontend"
 
-# Usage: pixi run viewer datasets/python3.15/sft4.jsonl
-[tool.pixi.tasks.viewer]
-cmd = "satyrn-dataset viewer {{ file }}"
-args = ["file"]
+# Usage: pixi run dataset-viewer datasets/python3.15/sft4.jsonl
+[tool.pixi.tasks.dataset-viewer]
+cmd = "satyrn-dataset viewer {{ dataset_path }}"
+args = ["dataset_path"]
 depends-on = ["build-viewer"]
-description = "Build the frontend if needed, then serve a JSONL dataset in the web viewer"
+description = "Serve a JSONL dataset in the web viewer. Usage: pixi run dataset-viewer <path/to/dataset.jsonl> (e.g. datasets/python3.15/sft4.jsonl). Builds the frontend first if needed."
