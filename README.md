@@ -20,12 +20,32 @@ Models go through three training stages, building on one another:
 
 ### Install
 
-Clone the repository and install the trainer and dataset builder.
+Clone the repository:
 
 ```shell
 git clone https://github.com/satyrn-ai/satyrn-models.git
 cd satyrn-models
-uv pip install -e trainer/unsloth/ -e corpus_builder/
+```
+
+The root `pyproject.toml` defines a workspace that installs both packages (`trainer/unsloth` and `corpus_builder`)
+in editable mode, plus the dev tools (pytest, ruff). Use either [uv](https://docs.astral.sh/uv/) or
+[pixi](https://pixi.sh/):
+
+| Task              | uv                          | pixi                    |
+|-------------------|-----------------------------|-------------------------|
+| Create the env    | `uv sync`                   | `pixi install`          |
+| Run a command     | `uv run satyrn-unsloth ...` | `pixi run satyrn-unsloth ...` |
+| Activate a shell  | `source .venv/bin/activate` | `pixi shell`            |
+| Run tests         | `uv run pytest`             | `pixi run test`         |
+| Lint / format     | `uv run ruff check trainer corpus_builder` | `pixi run lint` / `pixi run format` |
+
+`uv sync` uses `uv.lock` and creates `.venv/`. `pixi install` uses `pixi.lock` and creates `.pixi/`. If you change
+dependencies in any `pyproject.toml`, refresh both lockfiles with `uv lock` and `pixi lock`.
+
+To install a single package into an existing environment (for example, on a hosted notebook), install it directly:
+
+```shell
+uv pip install -e trainer/unsloth/   # or: uv pip install -e corpus_builder/
 ```
 
 ### Training
