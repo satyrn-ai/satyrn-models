@@ -113,3 +113,11 @@ cmd = "satyrn-dataset viewer {{ dataset_path }}"
 args = ["dataset_path"]
 depends-on = ["build-viewer"]
 description = "Serve a JSONL dataset in the web viewer. Usage: pixi run dataset-viewer <path/to/dataset.jsonl> (e.g. datasets/python3.15/sft4.jsonl). Builds the frontend first if needed."
+
+# Usage: pixi run experiment py3.15-qwen3.8-27b-agentic
+#        pixi run experiment py3.15-qwen3.8-27b-agentic "max_steps=20 sft.batch_size=48"
+# Experiment names are the YAML files (without .yaml) in trainer/unsloth/configs/experiment/.
+[tool.pixi.tasks.experiment]
+cmd = "satyrn-unsloth --config-name experiment/{{ experiment_name }} {{ overrides }}"
+args = ["experiment_name", { arg = "overrides", default = "" }]
+description = "Run a training experiment. Usage: pixi run experiment <experiment_name> [\"<hydra overrides>\"]. Names are files in trainer/unsloth/configs/experiment/ without .yaml (e.g. py3.15-qwen3.8-27b-agentic)."
