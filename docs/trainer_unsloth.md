@@ -14,6 +14,9 @@ Install the `satyrn-unsloth` command into your environment from the `trainer/uns
 uv pip install -e ./trainer/unsloth
 ```
 
+To set up a full development environment (both packages plus dev tools), run `uv sync` or `pixi install` from the
+repo root. See the [README](../README.md#install) for details.
+
 ### MoE models
 
 With Unsloth 2026.11.5, Mellum2.1 needs `UNSLOTH_BLOCK_MOE=outside`. Without it, training runs out of GPU memory at

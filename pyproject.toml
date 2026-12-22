@@ -62,13 +62,14 @@ testpaths = ["corpus_builder/tests", "trainer/unsloth/tests"]
 
 [tool.pixi.workspace]
 channels = ["conda-forge"]
-platforms = ["linux-64", "osx-arm64"]
-
-[tool.pixi.system-requirements]
-macos = "14.0" # torch 2.14 wheels are macosx_14_0_arm64
+platforms = [
+    "linux-64",
+    # torch 2.14 wheels are macosx_14_0_arm64; pixi assumes macOS 13 by default
+    { name = "osx-arm64-macos14", platform = "osx-arm64", macos = "14.0" },
+]
 
 [tool.pixi.dependencies]
-python = ">=3.13.9,<3.15"
+python = ">=3.13.9,<3.14" # match .python-version and CI; package supports <3.15
 
 [tool.pixi.pypi-dependencies]
 satyrn-corpus-builder = { path = "corpus_builder", editable = true }

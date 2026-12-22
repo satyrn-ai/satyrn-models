@@ -6,6 +6,9 @@ Use the `corpus_builder` package to generate fine-tuning datasets.
 
 Install the `satyrn-dataset` command into your environment from the `corpus_builder` package.
 
+To set up a full development environment (both packages plus dev tools), run `uv sync` or `pixi install` from the
+repo root. See the [README](../README.md#install) for details.
+
 Activate a Python virtual environment and install the package. Use an editable install (`-e`) 
 if you plan to change the `corpus_builder` code, so edits take effect without reinstalling:
 
