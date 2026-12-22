@@ -1,0 +1,26 @@
+# Workspace root: `uv sync` installs both packages and the dev tools into .venv,
+# using the versions pinned in uv.lock.
+[project]
+name = "satyrn-models"
+version = "0"
+requires-python = ">=3.13.9,<3.15"
+dependencies = [
+    "satyrn-corpus-builder",
+    "satyrn-unsloth",
+]
+
+[dependency-groups]
+dev = ["pytest>=9,<10", "ruff==0.17.5"]
+
+[tool.uv]
+# The root only ties the members together; it is not a package itself.
+package = false
+# Lock only for the platforms we run on.
+environments = ["sys_platform == 'linux'"]
+
+[tool.uv.workspace]
+members = ["corpus_builder", "trainer/unsloth"]
+
+[tool.uv.sources]
+satyrn-corpus-builder = { workspace = true }
+satyrn-unsloth = { workspace = true }
