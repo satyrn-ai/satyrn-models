@@ -1,0 +1,88 @@
+# Root of the satyrn-models monorepo.
+#
+# This is a *non-package* workspace root: it is not built or published itself.
+# It ties the member packages together so that one command sets up a dev
+# environment with everything installed in editable mode:
+#
+#   uv sync            # uv:   creates .venv/ from uv.lock
+#   pixi install       # pixi: creates .pixi/ from pixi.lock
+#
+# Member packages (each keeps its own pyproject.toml and is published separately):
+#   corpus_builder/   -> satyrn-corpus-builder  (satyrn.dataset)
+#   trainer/unsloth/  -> satyrn-unsloth         (satyrn.trainer.unsloth)
+#
+# spikes/ holds standalone experiments with their own environments; they are
+# intentionally excluded from the workspace.
+
+[project]
+name = "satyrn-models"
+version = "0.0.0" # not published; package versions come from ./VERSION
+description = "Satyrn models monorepo (workspace root)"
+readme = "README.md"
+# Intersection of the members' requirements.
+requires-python = ">=3.13.9,<3.15"
+dependencies = [
+    "satyrn-corpus-builder",
+    "satyrn-unsloth",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9,<10",
+    "ruff==0.17.5", # keep in sync with .github/workflows/ci.yml
+]
+
+# ---------------------------------------------------------------------------
+# uv
+# ---------------------------------------------------------------------------
+
+[tool.uv]
+package = false # the root is not itself an installable package
+
+[tool.uv.workspace]
+members = ["corpus_builder", "trainer/unsloth"]
+exclude = ["spikes/*"]
+
+[tool.uv.sources]
+satyrn-corpus-builder = { workspace = true }
+satyrn-unsloth = { workspace = true }
+
+# ---------------------------------------------------------------------------
+# pytest
+# ---------------------------------------------------------------------------
+
+[tool.pytest.ini_options]
+testpaths = ["corpus_builder/tests", "trainer/unsloth/tests"]
+
+# ---------------------------------------------------------------------------
+# pixi
+# ---------------------------------------------------------------------------
+# Pixi provides Python (and any future conda packages) from conda-forge and
+# installs the Python packages from PyPI using the same metadata as uv.
+
+[tool.pixi.workspace]
+channels = ["conda-forge"]
+platforms = ["linux-64", "osx-arm64"]
+
+[tool.pixi.system-requirements]
+macos = "14.0" # torch 2.14 wheels are macosx_14_0_arm64
+
+[tool.pixi.dependencies]
+python = ">=3.13.9,<3.15"
+
+[tool.pixi.pypi-dependencies]
+satyrn-corpus-builder = { path = "corpus_builder", editable = true }
+satyrn-unsloth = { path = "trainer/unsloth", editable = true }
+
+[tool.pixi.feature.dev.dependencies]
+pytest = ">=9,<10"
+ruff = "==0.17.5"
+
+[tool.pixi.environments]
+default = { features = ["dev"], solve-group = "default" }
+
+[tool.pixi.tasks]
+test = "pytest -v"
+lint = "ruff check trainer corpus_builder"
+format = "ruff format trainer corpus_builder"
+format-check = "ruff format --check trainer corpus_builder"
