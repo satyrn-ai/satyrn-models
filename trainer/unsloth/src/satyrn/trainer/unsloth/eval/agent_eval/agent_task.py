@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -18,6 +19,9 @@ class AgentTask:
     behaviour that hidden tests cannot see, such as leaving finished work alone. `on_first_touch` maps a path to
     text replacements made right after the model's first tool call that names that file, standing in for a
     teammate's change landing mid-task, so an edit built from the earlier read fails and has to be redone.
+
+    `user_replies` (`[{"if_matches": pattern, "say": text}]`) injects scripted user answers when the model stops
+    with a matching message; `final_message` (`{"must_match": [...]}`) requires patterns in the model's last message.
     """
 
     name: str
@@ -32,6 +36,8 @@ class AgentTask:
     max_calls: int | None = None
     protected: list[str] = field(default_factory=list)
     on_first_touch: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
+    user_replies: list[dict[str, str]] = field(default_factory=list)
+    final_message: dict[str, list[str]] = field(default_factory=dict)
 
     @classmethod
     def from_manifest(cls, manifest: dict, files: DirectorySnapshot) -> AgentTask:
@@ -55,6 +61,8 @@ class AgentTask:
             max_calls=manifest.get("max_calls"),
             protected=manifest.get("protected_paths", []),
             on_first_touch=on_first_touch,
+            user_replies=manifest.get("user_replies", []),
+            final_message=manifest.get("final_message", {}),
         )
 
     @classmethod
@@ -93,6 +101,14 @@ class AgentTask:
                 path = destination / relative_path.removeprefix(prefix)
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(text)
+
+    def final_message_problems(self, message: str) -> list[str]:
+        """Return what the model's last message lacks from `must_match`."""
+        return [
+            f"lacks /{p}/"
+            for p in self.final_message.get("must_match", [])
+            if not re.search(p, message, re.IGNORECASE | re.DOTALL)
+        ]
 
     def changed_protected_paths(self, root: Path) -> list[str]:
         """Return the protected paths whose file under root no longer matches base/."""

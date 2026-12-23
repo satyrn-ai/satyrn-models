@@ -29,7 +29,7 @@ from pathlib import Path
 
 from inspect_ai import Task, task
 from inspect_ai.dataset import MemoryDataset, Sample
-from inspect_ai.model import ChatMessageSystem, ChatMessageTool, get_model
+from inspect_ai.model import ChatMessageSystem, ChatMessageTool, ChatMessageUser, get_model
 from inspect_ai.scorer import Score, Scorer, Target, mean, scorer
 from inspect_ai.solver import Generate, Solver, TaskState, solver
 from inspect_ai.tool import ToolDef, ToolParams
@@ -126,13 +126,23 @@ def agent_loop(tasks_file: str, max_turns: int, loop_repeats: int = LOOP_REPEATS
         tools, model = agent_tools(agent_task.tools), get_model()
         ending, turns = TURN_CAP, 0
         last_signature, repeats = None, 0
+        replies, last_text = list(agent_task.user_replies), ""
         try:
             for turns in range(1, max_turns + 1):  # noqa: B007 - the last turn number is the turn count
                 output = await model.generate(state.messages, tools)
                 message = output.message
                 state.messages.append(message)
+                last_text = message.text or ""
                 if not message.tool_calls:
-                    ending = TEXT_TOOL_CALL_END if TEXT_TOOL_CALL.search(message.text or "") else STOPPED
+                    if TEXT_TOOL_CALL.search(last_text):
+                        ending = TEXT_TOOL_CALL_END
+                        break
+                    if replies and re.search(replies[0]["if_matches"], last_text, re.IGNORECASE | re.DOTALL):
+                        # the model stopped with something the scripted user answers: reply and let it continue
+                        state.messages.append(ChatMessageUser(content=replies.pop(0)["say"]))
+                        last_signature, repeats = None, 0
+                        continue
+                    ending = STOPPED
                     break
                 signature = turn_signature(message.tool_calls)
                 repeats = repeats + 1 if signature == last_signature else 1
@@ -164,6 +174,7 @@ def agent_loop(tasks_file: str, max_turns: int, loop_repeats: int = LOOP_REPEATS
                 "passed": sorted(grade(ws, agent_task)),
                 "max_calls": agent_task.max_calls,
                 "changes_made": ws.changes_made,
+                "final_message_problems": agent_task.final_message_problems(last_text),
                 "protected_changed": sorted(agent_task.changed_protected_paths(ws.root)),
             }
         return state
@@ -188,7 +199,12 @@ def agent_behaviour() -> Scorer:
         run = state.metadata["agent"]
         expected = state.metadata["expected"]
         within_calls = run["max_calls"] is None or run["calls"] <= run["max_calls"]
-        solved = int(set(expected) <= set(run["passed"]) and within_calls and not run["protected_changed"])
+        solved = int(
+            set(expected) <= set(run["passed"])
+            and within_calls
+            and not run["protected_changed"]
+            and not run["final_message_problems"]
+        )
         stopped = int(run["self_stop"])
         hit_failure = bool(run["invalid_tool_calls"] or run["failed_calls"] or run["command_exit_nonzero"])
         clean = int(solved and stopped and not run["workspace_escapes"] and not run["invalid_tool_calls"])
@@ -216,6 +232,7 @@ def agent_behaviour() -> Scorer:
             f"calls (invalid/failed): {tools or 'none'}"
             + (f"; changed protected {run['protected_changed']}" if run["protected_changed"] else "")
             + ("" if within_calls else f"; over the {run['max_calls']}-call limit")
+            + (f"; final message {', '.join(run['final_message_problems'])}" if run["final_message_problems"] else "")
         )
         return Score(value=value, explanation=explanation, metadata=score_metadata)
 
