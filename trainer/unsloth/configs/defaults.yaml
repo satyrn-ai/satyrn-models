@@ -77,6 +77,7 @@ rl:
   gradient_accumulation_steps: 1
   num_generations: ${rl.batch_size} # a prompt's group fills one batch
   max_completion_length: 1024
+  max_turns: 15
   num_train_epochs: 3
   learning_rate: 5e-6
   beta: 0.0 # KL penalty weight; values above 0 keep the policy closer to the reference model

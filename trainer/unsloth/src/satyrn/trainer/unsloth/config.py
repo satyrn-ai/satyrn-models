@@ -139,6 +139,7 @@ class RlStageConfig(BaseModel):
     gradient_accumulation_steps: int
     num_generations: int
     max_completion_length: int
+    max_turns: int
     num_train_epochs: int
     learning_rate: float
     beta: float

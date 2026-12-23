@@ -28,8 +28,7 @@ from satyrn.trainer.unsloth.eval.inspect_runner import log_eval_metrics, run_eva
 from satyrn.trainer.unsloth.eval.qa import run_eval_qa
 from satyrn.trainer.unsloth.hub import upload_to_hub
 from satyrn.trainer.unsloth.log_capture import tee_output
-from satyrn.trainer.unsloth.rl.prompt import to_chat_prompt
-from satyrn.trainer.unsloth.rl.reward import reward_correct_code
+from satyrn.trainer.unsloth.rl.grpo import prepare_rl
 from satyrn.trainer.unsloth.secrets import load_secrets
 from satyrn.trainer.unsloth.subprocess_runner import run_context, subprocess_run
 from satyrn.trainer.unsloth.tracking import log_code_version, log_dataset_params, log_model_params, log_run_params
@@ -263,7 +262,8 @@ def train_rl(model: Module, tokenizer: PreTrainedTokenizerBase, config: Experime
     logger.info("Starting Reinforcement Learning (RL) stage")
     # SFTTrainer leaves output_router_logits on for MoE models, which breaks generation in GRPO
     model.config.get_text_config().output_router_logits = False
-    dataset = load_dataset(config.datasets.rl).map(to_chat_prompt)
+    rows = read_rows(config.datasets.rl)
+    dataset, reward_function, rollout_function = prepare_rl(rows, config.rl.max_turns, config.model.enable_thinking)
     training_args = GRPOConfig(
         output_dir=str(config.output_dir / "checkpoints" / "rl"),
         per_device_train_batch_size=config.rl.batch_size,
@@ -287,9 +287,10 @@ def train_rl(model: Module, tokenizer: PreTrainedTokenizerBase, config: Experime
     return GRPOTrainer(
         model=model,
         processing_class=tokenizer,
-        reward_funcs=[reward_correct_code],
+        reward_funcs=[reward_function],
         args=training_args,
         train_dataset=dataset,
+        rollout_func=rollout_function,
     )
 
 
