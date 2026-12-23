@@ -79,8 +79,8 @@ satyrn-dataset cpt --input datasets/inputs/repos/misc --output datasets/cpt/misc
 
 ## Generating datasets
 
-`sft`, `rl` and `agentic-sft` datasets are generated in two stages. `ideas` reads source material from
-`--input` (a directory or a single doc file) and writes a JSONL file of ideas. The dataset generating
+The following generators work in two stages. `ideas` reads source material from
+`--input` and writes a JSONL file of ideas. The dataset generating
 command then reads those ideas from `--ideas-path`. An ideas file can be reused for several runs of
 its command, but ideas of a specific `kind` are best suited for a particular generator command.
 
@@ -93,6 +93,9 @@ satyrn-dataset rl    --ideas-path RL-IDEAS.jsonl --output FILE.jsonl        # Ev
 
 satyrn-dataset ideas agentic-sft --input PATH --output AGENTIC-IDEAS.jsonl   # Ideas for agentic SFT
 satyrn-dataset agentic-sft --ideas-path AGENTIC-IDEAS.jsonl --output FILE.jsonl     # Agentic multi-turn SFT
+
+satyrn-dataset ideas library-sft --input MANIFEST.yaml --output LIBRARY-IDEAS.jsonl
+satyrn-dataset library-sft --manifest MANIFEST.yaml --ideas-path LIBRARY-IDEAS.jsonl --output FILE.jsonl
 
 satyrn-dataset ideas pr-sft --input TARGET --output PR-IDEAS.jsonl           # Ideas from repository PRs
 satyrn-dataset pr-sft --ideas-path PR-IDEAS.jsonl --output FILE.jsonl        # Agentic TDD SFT from PRs
@@ -111,8 +114,9 @@ Pass `--limit` to a dataset generating command to process only the first N ideas
 
 ### Generate ideas
 
-`ideas` generates ideas from source documents (`sft`, `rl`, `agentic-sft`, `use-case`) or repository pull requests (`pr-sft`).
-Each row of `--output` holds one idea:
+`ideas` supports Python source documents, [library documentation](#library-documentation-sft)
+and repository pull requests (`pr-sft`). For Python documents, each row of `--output` holds one idea
+with the following fields.
 
 - `description`: what the example or task should demonstrate;
 - `python_version`: the target Python version;
@@ -180,25 +184,35 @@ satyrn-dataset sft -i datasets/python3.15/ideas-sft.jsonl -o datasets/python3.15
 
 ### Library documentation SFT
 
-`library-sft` generates examples from a library's documentation and a YAML manifest. It tests each
-example in Docker and saves only those that pass. Docker and `DEEPSEEK_API_KEY` are required.
-
-For example, generate up to ten FastAPI examples:
+Run both commands from the repository root with `DEEPSEEK_API_KEY` set. The first command
+downloads the pinned documentation and proposes tasks for each page matching `documentation.pages`.
+It writes a temporary ideas file under the ignored `datasets/inputs/` directory. Each row records
+the request, required API calls, library version, documentation commit and relative page path.
 
 ```sh
-satyrn-dataset library-sft --manifest corpus_builder/configs/fastapi-sft.yaml \
-  --output datasets/fastapi/sft.jsonl --limit 10
+manifest=corpus_builder/configs/fastapi-sft.yaml
+ideas=datasets/inputs/fastapi-ideas.jsonl
+satyrn-dataset ideas library-sft -i "$manifest" -o "$ideas"
+satyrn-dataset library-sft --manifest "$manifest" -i "$ideas" \
+  -o datasets/fastapi/sft.jsonl --limit 10
 ```
 
-The first run downloads the pinned documentation. Failures and their reasons are recorded in the
-`.progress` file. Run `satyrn-dataset library-sft --help` for more options.
+The second command requires Docker. For each idea it generates pytest tests before writing the
+solution, then runs them together in an isolated container. Only examples that pass verification
+and documentation review are saved. The tests are stored in `test_code`, outside the training
+messages.
+
+Keep the ideas file to resume. Repeat the second command with `--append` to skip completed and
+failed ideas in `datasets/fastapi/sft.progress`. Omit `--limit` to process all remaining ideas.
+Both commands accept `--docs-dir` for a clean local checkout at the pinned commit.
 
 #### Add another library
 
-Use the FastAPI manifest and assets as an example. Create a manifest with the library's pinned
-documentation commit, tasks, and paths to its Dockerfile, pinned requirements, and pytest verifier.
-The Dockerfile must copy `test_contracts.py` to `/opt/library-sft/test_contracts.py`. The verifier
-reads `LIBRARY_SFT_TASK`, tests `/input/solution.py`, and rejects unknown tasks and incorrect solutions.
+Copy the [FastAPI manifest](../corpus_builder/configs/fastapi-sft.yaml) and update the library
+name, version, repository, full commit SHA and Markdown page glob. Put the pinned library,
+pytest and test dependencies in
+`corpus_builder/src/satyrn/dataset/library_sft/<name>/requirements.txt`.
+The shared Dockerfile installs these dependencies once per image.
 
 ### Generate Agentic SFT datasets
 

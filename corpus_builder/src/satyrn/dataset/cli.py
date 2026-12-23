@@ -5,8 +5,9 @@ from pathlib import Path
 import click
 from rich.logging import RichHandler
 
-from satyrn.dataset import agentic_sft, cpt, ideas, library_sft, rl, sft
+from satyrn.dataset import agentic_sft, cpt, ideas, rl, sft
 from satyrn.dataset.inputs import cli_collect_doc_changes, cli_download_inputs
+from satyrn.dataset.library_sft import generate as library_sft
 from satyrn.dataset.pr_sft import generate as pr_sft
 from satyrn.dataset.viewer import app as viewer
 

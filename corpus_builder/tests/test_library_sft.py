@@ -1,185 +1,207 @@
-"""Checks for documentation-grounded generation and independent FastAPI contracts."""
+"""Exercise both stages of library SFT without calling a model service."""
 
-import importlib.util
 import json
+from dataclasses import asdict
 from pathlib import Path
 from types import SimpleNamespace
 
+import jsonschema
 import pytest
+import yaml
 from click.testing import CliRunner
+from git import Repo
 
-from satyrn.dataset import library_sft
-from satyrn.dataset.utils.container import docker_available
+from satyrn.dataset.cli import cli
+from satyrn.dataset.library_sft import generate, ideas, manifest, verify
+from satyrn.dataset.library_sft.idea import LibraryIdea
+from satyrn.dataset.utils.dataset_io import read_jsonl_file, write_jsonl_file
+from satyrn.dataset.utils.generation import load_ideas
 
 CONFIG = Path(__file__).parents[1] / "configs" / "fastapi-sft.yaml"
-CONTRACTS = CONFIG.parent / "library-sft" / "fastapi" / "contracts.py"
+PAGE = "docs/en/docs/tutorial/path-params.md"
+REQUEST = "Create a FastAPI app named app with GET /items/{item_id} returning the integer item_id as JSON."
+CALLS = ["FastAPI", "get"]
+CODE = """from fastapi import FastAPI
+app = FastAPI()
+
+@app.get("/items/{item_id}")
+def item(item_id: int):
+    return {"item_id": item_id}
+"""
+TEST_CODE = """from fastapi.testclient import TestClient
+from solution import app
+
+def test_integer():
+    with TestClient(app) as client:
+        assert client.get("/items/7").json() == {"item_id": 7}
+"""
+ANSWER = {"code": CODE, "explanation": "An int annotation parses the path parameter.", "trace": "Use a typed path."}
 
 
-def load_contracts():
-    spec = importlib.util.spec_from_file_location("contracts", CONTRACTS)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+class StubModel:
+    def __init__(self, *responses):
+        self.responses = iter(responses)
+        self.prompts = []
+
+    def generate(self, prompt, context, **kwargs):
+        self.prompts.append(context.render(prompt))
+        response = next(self.responses)
+        jsonschema.validate(response, context.json_schema)
+        return response
 
 
-BASE = "from fastapi import FastAPI\napp = FastAPI()\n"
-SOLUTIONS = {
-    "hello": BASE + '@app.get("/")\ndef root(): return {"message": "Hello World"}\n',
-    "path-int": BASE + '@app.get("/items/{item_id}")\ndef item(item_id: int): return {"item_id": item_id}\n',
-    "query-default": BASE + '@app.get("/items")\ndef items(limit: int = 10): return {"limit": limit}\n',
-    "query-required": BASE + '@app.get("/search")\ndef search(q: str): return {"q": q}\n',
-    "query-validation": (
-        BASE + 'from fastapi import Query\n@app.get("/search")\ndef search(q: str = Query(min_length=3)):'
-        ' return {"q": q}\n'
-    ),
-    "request-body": (
-        BASE + "from pydantic import BaseModel\nclass Item(BaseModel):\n name: str\n price: float\n"
-        '@app.post("/items")\ndef create(item: Item): return {"name": item.name, "price": item.price}\n'
-    ),
-    "status-code": BASE + '@app.post("/items", status_code=201)\ndef create(): return {"created": True}\n',
-    "response-model": (
-        BASE + "from pydantic import BaseModel\nclass User(BaseModel):\n name: str\n"
-        '@app.get("/user", response_model=User)\ndef user(): return {"name": "Ada", "password": "secret"}\n'
-    ),
-    "http-error": (
-        BASE + 'from fastapi import HTTPException\n@app.get("/items/{item_id}")\ndef item(item_id: int):\n'
-        ' if item_id != 1: raise HTTPException(status_code=404, detail="Item not found")\n'
-        ' return {"item_id": item_id}\n'
-    ),
-    "header": (
-        BASE + 'from fastapi import Header\n@app.get("/agent")\ndef agent(user_agent: str = Header()):'
-        ' return {"user_agent": user_agent}\n'
-    ),
-}
+@pytest.fixture
+def source(tmp_path):
+    checkout = tmp_path / "checkout"
+    repo = Repo.init(checkout)
+    page = checkout / PAGE
+    page.parent.mkdir(parents=True)
+    page.write_text("Path parameters\n{* ../../docs_src/demo.py *}")
+    snippet = checkout / "docs_src/demo.py"
+    snippet.parent.mkdir()
+    snippet.write_text("# Included snippet")
+    repo.index.add([PAGE, "docs_src/demo.py"])
+    commit = repo.index.commit("Add documentation")
+    config = manifest.load_config(CONFIG)
+    config["documentation"]["commit"] = commit.hexsha
+    path = tmp_path / "manifest.yaml"
+    path.write_text(yaml.safe_dump(config))
+    return path, checkout
 
 
-@pytest.mark.parametrize("task_id", SOLUTIONS)
-def test_each_contract_accepts_a_correct_application(task_id, tmp_path, monkeypatch):
-    solution = tmp_path / "solution.py"
-    solution.write_text(SOLUTIONS[task_id], encoding="utf-8")
-    monkeypatch.setenv("LIBRARY_SFT_TASK", task_id)
-    monkeypatch.setenv("LIBRARY_SFT_SOLUTION", str(solution))
-    contracts = load_contracts()
-    fixture = contracts.client.__wrapped__()
-    try:
-        contracts.test_contract(next(fixture))
-    finally:
-        fixture.close()
+def test_ideas_to_dataset_and_resume(tmp_path, source, monkeypatch):
+    path, checkout = source
+    tasks = [{"description": text, "calls": CALLS} for text in (REQUEST, "Another task")]
+    model = StubModel(
+        {"ideas": tasks},
+        {"test_code": TEST_CODE},
+        ANSWER,
+        {"passed": True, "judgement": "correct"},
+        {"test_code": "def test_empty(): pass"},
+    )
+    monkeypatch.setattr(ideas, "get_llm", lambda *args: model)
+    monkeypatch.setattr(generate, "get_llm", lambda *args: model)
+    monkeypatch.setattr(generate, "build_image", lambda _: "image")
+    monkeypatch.setattr("satyrn.dataset.utils.container.remove_leftover_containers", lambda: 0)
+    verified = []
+    monkeypatch.setattr(generate, "verify", lambda *args: verified.append(args))
+    runner = CliRunner()
+    ideas_file = tmp_path / "ideas.jsonl"
+    output = tmp_path / "data.jsonl"
+    shared = ["--docs-dir", str(checkout)]
+    with runner.isolated_filesystem():
+        result = runner.invoke(cli, ["ideas", "library-sft", "-i", str(path), "-o", str(ideas_file), *shared])
+        assert result.exit_code == 0, result.output
+        loaded = load_ideas(ideas_file, "library-sft")
+        assert [idea.description for idea in loaded] == [REQUEST, "Another task"]
+        assert loaded[0].doc_path == PAGE
+        assert loaded[0].documentation_commit == Repo(checkout).head.commit.hexsha
+        assert "Included snippet" in model.prompts[0]
+        args = ["library-sft", "--manifest", str(path), "-i", str(ideas_file), "-o", str(output), *shared]
+        for flags, count in [(["--limit", "1"], 4), (["--append"], 5), (["--append"], 5)]:
+            result = runner.invoke(cli, [*args, *flags])
+            assert result.exit_code == 0, result.output
+            assert len(model.prompts) == count
+
+    assert verified == [(CODE.strip(), TEST_CODE.strip(), CALLS, "image", 30)]
+    assert REQUEST in model.prompts[1] and CODE.strip() not in model.prompts[1]
+    assert TEST_CODE.strip() not in model.prompts[2]
+    assert TEST_CODE.strip() in model.prompts[3]
+    (row,) = read_jsonl_file(output)
+    assert row["test_code"] == TEST_CODE.strip()
+    assert "test_integer" not in json.dumps([row["prompt"], row["completion"], row["trace"]])
+    assert row["documentation_path"] == PAGE
+    assert row["task_id"] == loaded[0].identifier()
+    done, failed = read_jsonl_file(output.with_suffix(".progress"))
+    assert done == {"id": row["task_id"], "status": "done"}
+    assert failed == {"id": loaded[1].identifier(), "status": "failed", "reason": "Tests must import and use solution"}
 
 
-@pytest.mark.parametrize(
-    ("task_id", "code"),
-    [
-        ("hello", BASE + '@app.get("/")\ndef root(): return {"message": "wrong"}\n'),
-        ("path-int", SOLUTIONS["path-int"].replace("item_id: int", "item_id: str")),
-        ("query-validation", SOLUTIONS["query-validation"].replace("min_length=3", "min_length=1")),
-        ("status-code", SOLUTIONS["status-code"].replace("status_code=201", "status_code=200")),
-        ("response-model", SOLUTIONS["response-model"].replace(", response_model=User", "")),
-        ("http-error", SOLUTIONS["http-error"].replace("status_code=404", "status_code=400")),
-        ("header", SOLUTIONS["header"].replace("Header()", 'Header(default="unknown")')),
-    ],
-)
-def test_contracts_reject_incorrect_behavior(task_id, code, tmp_path, monkeypatch):
-    solution = tmp_path / "solution.py"
-    solution.write_text(code, encoding="utf-8")
-    monkeypatch.setenv("LIBRARY_SFT_TASK", task_id)
-    monkeypatch.setenv("LIBRARY_SFT_SOLUTION", str(solution))
-    contracts = load_contracts()
-    fixture = contracts.client.__wrapped__()
-    try:
-        with pytest.raises(AssertionError):
-            contracts.test_contract(next(fixture))
-    finally:
-        fixture.close()
+def test_rejects_mismatched_ideas(tmp_path, source, monkeypatch):
+    path, checkout = source
+    idea = LibraryIdea("fastapi", "0.115.6", "a" * 40, PAGE, REQUEST, CALLS)
+    ideas_file = tmp_path / "ideas.jsonl"
+    write_jsonl_file(ideas_file, [asdict(idea)])
+    monkeypatch.setattr(generate, "get_llm", lambda *args: StubModel())
+    monkeypatch.setattr(generate, "build_image", lambda _: "image")
+    monkeypatch.setattr("satyrn.dataset.utils.container.remove_leftover_containers", lambda: 0)
+    result = CliRunner().invoke(
+        generate.main,
+        [
+            "--manifest",
+            str(path),
+            "--docs-dir",
+            str(checkout),
+            "-i",
+            str(ideas_file),
+            "-o",
+            str(tmp_path / "data.jsonl"),
+        ],
+    )
+    assert result.exit_code == 1
+    assert "does not match" in result.output
+    assert not (tmp_path / "data.progress").exists()
 
 
-def test_static_check_rejects_missing_api_call():
-    with pytest.raises(ValueError, match="Query"):
-        library_sft.check_calls(SOLUTIONS["query-required"], ["FastAPI", "get", "Query"])
-
-
-@pytest.mark.parametrize("output", ["1 skipped in 0.1s", "1 passed, 1 skipped in 0.1s", ""])
-def test_verification_rejects_empty_or_skipped_tests(output, monkeypatch):
-    class FakeContainer:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        def run(self, *args, **kwargs):
-            return SimpleNamespace(returncode=0, stdout=output)
-
-    monkeypatch.setattr(library_sft, "DockerContainer", FakeContainer)
-    monkeypatch.setattr(library_sft, "gvisor_available", lambda: False)
-    task = {"id": "hello", "calls": ["FastAPI", "get"]}
-    with pytest.raises(ValueError, match="did not execute all tests"):
-        library_sft.verify(SOLUTIONS["hello"], task, "image", 30)
-
-
-def test_generation_retries_failed_code_and_review_can_reject(monkeypatch):
-    config = library_sft.load_config(CONFIG)
-    task = config["tasks"][0]
+def test_retries_keep_tests_fixed_and_review_can_reject(monkeypatch):
+    idea = LibraryIdea("fastapi", "0.115.6", "a" * 40, PAGE, REQUEST, CALLS)
+    model = StubModel({"test_code": TEST_CODE}, {**ANSWER, "code": "bad"}, ANSWER)
+    reviewer = StubModel({"passed": False, "judgement": "incorrect explanation"})
     attempts = []
 
-    class Generator:
-        def generate(self, prompt, context):
-            attempts.append(prompt)
-            return {"code": "bad" if len(attempts) == 1 else "good", "explanation": "answer", "trace": "trace"}
-
-    class Reviewer:
-        def generate(self, prompt, context):
-            return {"passed": False, "judgement": "incorrect explanation"}
-
-    def verify(code, task, image, timeout):
+    def check(code, tests, *args):
+        attempts.append(tests)
         if code == "bad":
             raise ValueError("incorrect behavior")
 
-    monkeypatch.setattr(library_sft, "verify", verify)
+    monkeypatch.setattr(generate, "verify", check)
     with pytest.raises(ValueError, match="incorrect explanation"):
-        library_sft.generate_line(Generator(), Reviewer(), config, task, "source docs", "image")
-    assert len(attempts) == 2
-    assert "incorrect behavior" in attempts[1]
+        generate.build_dataset_line(model, reviewer, idea, "source docs", "image", 30)
+    assert attempts == [TEST_CODE.strip()] * 2
+    assert "incorrect behavior" in model.prompts[-1]
 
 
-def test_document_snippets_are_attached(tmp_path):
-    page = tmp_path / "docs/en/docs/test.md"
-    page.parent.mkdir(parents=True)
-    page.write_text("Introduction\n{* ../../docs_src/demo.py *}", encoding="utf-8")
-    snippet = tmp_path / "docs_src/demo.py"
-    snippet.parent.mkdir()
-    snippet.write_text("print('included')", encoding="utf-8")
-    assert "print('included')" in library_sft.document_context(tmp_path, "docs/en/docs/test.md")
+def test_document_checks(source):
+    path, checkout = source
+    with pytest.raises(ValueError, match="outside"):
+        manifest.document_context(checkout, "../manifest.yaml")
+    with pytest.raises(ValueError, match="commit mismatch"):
+        manifest.prepare_docs(manifest.load_config(CONFIG), checkout)
+    (checkout / PAGE).write_text("changed")
+    with pytest.raises(ValueError, match="uncommitted"):
+        manifest.prepare_docs(manifest.load_config(path), checkout)
 
 
-def test_invalid_examples_are_not_saved(tmp_path, monkeypatch):
-    config = library_sft.load_config(CONFIG)
-    config["tasks"] = config["tasks"][:2]
-    monkeypatch.setattr(library_sft, "load_config", lambda _: config)
-    monkeypatch.setattr(library_sft, "get_llm", lambda *args: object())
-    monkeypatch.setattr(library_sft, "prepare_docs", lambda *args: tmp_path)
-    monkeypatch.setattr(library_sft, "build_image", lambda _: "image")
-    monkeypatch.setattr(library_sft, "document_context", lambda *args: "docs")
-
-    def generate(model, reviewer, config, task, source, image):
-        if task["id"] == "path-int":
-            raise ValueError("invalid behavior")
-        return {"prompt": [{"role": "user", "content": "question"}], "completion": []}
-
-    monkeypatch.setattr(library_sft, "generate_line", generate)
-    output = tmp_path / "data.jsonl"
-    result = CliRunner().invoke(library_sft.main, ["--manifest", str(CONFIG), "--output", str(output)])
-    assert result.exit_code == 0, result.output
-    assert "Passed: 1; failed: 1" in result.output
-    assert len(output.read_text().splitlines()) == 1
-    progress = [json.loads(line) for line in output.with_suffix(".progress").read_text().splitlines()]
-    assert [item["status"] for item in progress] == ["done", "failed"]
-    assert progress[1]["reason"] == "invalid behavior"
+def test_static_checks():
+    with pytest.raises(ValueError, match="Query"):
+        verify.check_calls(CODE, [*CALLS, "Query"])
+    with pytest.raises(ValueError, match="assert"):
+        verify.check_tests("from solution import app\ndef test_stub():\n    print(app)\n    assert True")
+    with pytest.raises(ValueError, match="import and use"):
+        verify.check_tests("import solution\ndef test_unrelated(): assert 1 == 1")
 
 
-def test_docker_rejects_incorrect_application():
-    if not docker_available():
+def test_mismatched_library_pin(monkeypatch):
+    monkeypatch.setattr(verify, "docker_available", lambda: True)
+    monkeypatch.setattr(verify, "gvisor_available", lambda: False)
+    with pytest.raises(ValueError, match=r"Expected fastapi==0\.0\.1"):
+        verify.build_image({"name": "fastapi", "version": "0.0.1"})
+
+
+@pytest.mark.parametrize("output", ["1 skipped", "1 passed, 1 skipped", "1 passed, 1 xfailed", ""])
+def test_rejects_empty_or_skipped_tests(output, monkeypatch):
+    monkeypatch.setattr(verify, "gvisor_available", lambda: False)
+    monkeypatch.setattr(verify.DockerContainer, "run", lambda *a, **kw: SimpleNamespace(returncode=0, stdout=output))
+    with pytest.raises(ValueError, match="did not execute all tests"):
+        verify.verify(CODE, TEST_CODE, CALLS, "image", 30)
+
+
+def test_docker_runs_supplied_tests_against_solution():
+    if not verify.docker_available():
         pytest.skip("Docker daemon is unavailable")
-    config = library_sft.load_config(CONFIG)
-    image = library_sft.build_image(config)
-    task = next(task for task in config["tasks"] if task["id"] == "path-int")
-    library_sft.verify(SOLUTIONS["path-int"], task, image, 30)
+    image = verify.build_image(manifest.load_config(CONFIG))
+    verify.verify(CODE, TEST_CODE, CALLS, image, 30)
     with pytest.raises(ValueError, match="Behavioral verification failed"):
-        library_sft.verify(SOLUTIONS["path-int"].replace("item_id: int", "item_id: str"), task, image, 30)
+        verify.verify(CODE.replace("item_id: int", "item_id: str"), TEST_CODE, CALLS, image, 30)
+    with pytest.raises(ValueError, match="Behavioral verification failed"):
+        verify.verify(CODE, TEST_CODE.replace('== {"item_id": 7}', "== {}"), CALLS, image, 30)

@@ -8,6 +8,7 @@ from typing import Any
 import click
 
 from satyrn.dataset.agentic_sft import MIN_INITIAL_FILE_LENGTH
+from satyrn.dataset.library_sft import ideas as library_sft_ideas
 from satyrn.dataset.llm.context import Context
 from satyrn.dataset.llm.models import Model, SchemaValidationError, get_llm, model_option
 from satyrn.dataset.pr_sft import ideas as pr_sft_ideas
@@ -223,4 +224,5 @@ def main() -> None:
     """Generate ideas for dataset examples."""
 
 
+main.add_command(library_sft_ideas.main)
 main.add_command(pr_sft_ideas.main)

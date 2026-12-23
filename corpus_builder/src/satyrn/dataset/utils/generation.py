@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Protocol, Self
 
+from satyrn.dataset.library_sft.idea import LibraryIdea
 from satyrn.dataset.utils.concurrency import run_parallel
 from satyrn.dataset.utils.container import container_cleanup
 from satyrn.dataset.utils.dataset_io import DatasetOutput, read_jsonl_file, stable_hash
@@ -20,7 +21,7 @@ logger = logging.getLogger(__name__)
 # - `rl`: programming tasks in which the solver must use the described feature to produce a result
 # - `agentic-sft`
 # - `use-case`: practical problems that would benefit from the use of the described feature
-IdeaKind = Literal["sft", "rl", "agentic-sft", "use-case", "pr-sft"]
+IdeaKind = Literal["sft", "rl", "agentic-sft", "use-case", "pr-sft", "library-sft"]
 
 SYSTEM_PROMPT = "You are an expert Python instructor writing teaching material for the newest Python release."
 
@@ -117,6 +118,8 @@ def pep_identifier(doc_path: Path) -> str | None:
 
 def parse_idea(record: dict) -> DatasetIdea:
     """Create an idea instance from a JSON record."""
+    if record.get("kind") == "library-sft":
+        return LibraryIdea.from_dict(record)
     if record.get("kind") == "pr-sft":
         return PullRequestIdea.from_dict(record)
     return Idea.from_dict(record)
@@ -127,10 +130,17 @@ def load_ideas(input_path: Path, kind: IdeaKind | None = None) -> list[DatasetId
     return [parse_idea(line) for line in read_jsonl_file(input_path) if kind is None or line.get("kind") == kind]
 
 
+@dataclass(frozen=True)
+class GenerationFailure:
+    """Optional rejection details to save in the progress file."""
+
+    reason: str
+
+
 def generate_dataset(
     ideas_path: Path,
     output_path: Path,
-    build_line: Callable[[DatasetIdea], dict | None],
+    build_line: Callable[[DatasetIdea], dict | GenerationFailure | None],
     *,
     workers: int,
     limit: int | None,
@@ -150,6 +160,9 @@ def generate_dataset(
     with container_cleanup():
         try:
             for idea, dataset_line in run_parallel(ideas, build_line, workers):
+                if isinstance(dataset_line, GenerationFailure):
+                    output.write(idea.identifier(), None, dataset_line.reason)
+                    continue
                 output.write(idea.identifier(), dataset_line)
                 if preview and dataset_line is not None:
                     print_dataset_line(dataset_line)

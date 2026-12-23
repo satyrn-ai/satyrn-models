@@ -3,58 +3,5 @@ version: 0.115.6
 documentation:
   repo: https://github.com/fastapi/fastapi@0.115.6
   commit: bb8c2a64981d3e806575a445115f29eddf014c77
-dockerfile: library-sft/fastapi/Dockerfile
-requirements: library-sft/fastapi/requirements.txt
-verifier: library-sft/fastapi/contracts.py
+  pages: docs/en/docs/tutorial/*.md
 timeout: 30
-tasks:
-  - id: hello
-    document: docs/en/docs/tutorial/first-steps.md
-    calls: [FastAPI, get]
-    prompt: >-
-      Create a FastAPI application named app with GET / returning {"message": "Hello World"}.
-  - id: path-int
-    document: docs/en/docs/tutorial/path-params.md
-    calls: [FastAPI, get]
-    prompt: >-
-      Create a FastAPI application named app with GET /items/{item_id}; parse item_id as an integer and return {"item_id": item_id}. Invalid integers must be rejected.
-  - id: query-default
-    document: docs/en/docs/tutorial/query-params.md
-    calls: [FastAPI, get]
-    prompt: >-
-      Create a FastAPI application named app with GET /items accepting an integer query parameter limit defaulting to 10, and return {"limit": limit}.
-  - id: query-required
-    document: docs/en/docs/tutorial/query-params.md
-    calls: [FastAPI, get]
-    prompt: >-
-      Create a FastAPI application named app with GET /search accepting a required string query parameter q and returning {"q": q}.
-  - id: query-validation
-    document: docs/en/docs/tutorial/query-params-str-validations.md
-    calls: [FastAPI, get, Query]
-    prompt: >-
-      Create a FastAPI application named app with GET /search and a required string q query parameter of at least 3 characters, using Query. Return {"q": q}.
-  - id: request-body
-    document: docs/en/docs/tutorial/body.md
-    calls: [FastAPI, post]
-    prompt: >-
-      Create a FastAPI application named app with POST /items accepting a Pydantic model with a required string name and float price. Return {"name": name, "price": price}.
-  - id: status-code
-    document: docs/en/docs/tutorial/response-status-code.md
-    calls: [FastAPI, post]
-    prompt: >-
-      Create a FastAPI application named app with POST /items returning status 201 and {"created": true}.
-  - id: response-model
-    document: docs/en/docs/tutorial/response-model.md
-    calls: [FastAPI, get]
-    prompt: >-
-      Create a FastAPI application named app with GET /user returning a user with name "Ada". Use a Pydantic response model containing only name to exclude the password "secret" returned by the endpoint.
-  - id: http-error
-    document: docs/en/docs/tutorial/handling-errors.md
-    calls: [FastAPI, get, HTTPException]
-    prompt: >-
-      Create a FastAPI application named app with GET /items/{item_id}. Return {"item_id": item_id} for integer 1; otherwise raise HTTPException with status 404 and detail "Item not found".
-  - id: header
-    document: docs/en/docs/tutorial/header-params.md
-    calls: [FastAPI, get, Header]
-    prompt: >-
-      Create a FastAPI application named app with GET /agent using Header to read the required User-Agent header and return {"user_agent": user_agent}.
