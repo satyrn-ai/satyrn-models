@@ -17,7 +17,7 @@ from satyrn.trainer.unsloth.rl.code_tester import (
     make_test_programs,
     score_test_results,
 )
-from satyrn.trainer.unsloth.rl.prompt import INSTRUCTION
+from satyrn.trainer.unsloth.rl.python_rl import INSTRUCTION
 
 DATASETS_DIR = Path(__file__).resolve().parents[7] / "datasets"
 EVAL_SETS = [

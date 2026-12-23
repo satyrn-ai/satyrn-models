@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import os
 import re
+import signal
 import subprocess
 import uuid
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -162,16 +164,27 @@ class Workspace:
 
     def bash(self, command: str, timeout: float | None = None) -> tuple[str, bool]:
         limit = min(float(timeout or BASH_TIMEOUT), BASH_TIMEOUT)
+        process = subprocess.Popen(
+            command,
+            shell=True,
+            cwd=self.root,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=task_env(),
+            start_new_session=True,
+        )
         try:
-            done = subprocess.run(
-                command, shell=True, cwd=self.root, capture_output=True, text=True, timeout=limit, env=task_env()
-            )
+            stdout, stderr = process.communicate(timeout=limit)
         except subprocess.TimeoutExpired:
+            with suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
             return f"Error: command timed out after {limit:g}s", True
-        output = clip_output((done.stdout + done.stderr).strip())
-        if done.returncode:
+        output = clip_output((stdout + stderr).strip())
+        if process.returncode:
             self.command_exit_nonzero += 1
-            return f"{output}\n\nCommand exited with code {done.returncode}", False
+            return f"{output}\n\nCommand exited with code {process.returncode}", False
         return output or "(no output)", False
 
     def _stats(self, name: str) -> ToolStats:

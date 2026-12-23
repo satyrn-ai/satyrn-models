@@ -519,3 +519,11 @@ def test_clip_output_truncates_middle_over_max_output() -> None:
     tail = "Z" * (MAX_OUTPUT // 2)
     clipped = clip_output(head + "M" * 500 + tail)
     assert clipped == f"{head}\n...[500 characters cut]...\n{tail}"
+
+
+def test_bash_timeout_kills_child_process_group(tmp_path: Path) -> None:
+    """A timed-out command kills backgrounded child processes holding stdout open instead of hanging."""
+    ws = Workspace.create(AgentTask.from_directory(make_task(tmp_path)), tmp_path / "runs")
+    output, failed = ws.bash("python3 -c 'import time; time.sleep(30)' & wait", timeout=0.5)
+    assert failed is True
+    assert "timed out" in output
