@@ -146,6 +146,7 @@ class ScriptedTrainer:
         prompt_ids: list[list[int]],
         images: object,
         multimodal_fields: dict,
+        num_generations: int,
     ) -> tuple[list[list[int]], list[list[float]] | None]:
         outputs: list[list[int]] = []
         logprobs: list[list[float]] = []

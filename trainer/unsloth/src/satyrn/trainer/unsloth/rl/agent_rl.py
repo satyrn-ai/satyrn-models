@@ -186,7 +186,7 @@ def build_agent_rollout(
                 if not active:
                     break
                 turn_ids_batch, turn_logprobs_batch = trainer._generate_single_turn(
-                    [state["current_ids"] for state in active], None, {}
+                    [state["current_ids"] for state in active], None, {}, num_generations=1
                 )
                 for index, state in enumerate(active):
                     turn_logprobs = list(turn_logprobs_batch[index]) if turn_logprobs_batch is not None else None
