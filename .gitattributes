@@ -1,2 +1,9 @@
+# Text files are stored with LF and checked out with LF, so a document does not
+# change line endings when a contributor clones on another platform.
+* text=auto eol=lf
+# Dataset rows are stored in Git as LFS pointers and fetched as whole files. The -text
+# keeps them out of the line-ending rule above: a pointer is not text, and a real file
+# must keep the byte count its pointer records.
 *.jsonl filter=lfs diff=lfs merge=lfs -text
-spikes/pep750/data/pep750.jsonl !filter !diff !merge text
+# This spike dataset stays a plain text file in the clone, unlike the rest.
+spikes/pep750/data/pep750.jsonl !filter !diff !merge text eol=lf
